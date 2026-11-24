@@ -13,6 +13,7 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="apple-touch-icon" href="./assets/icon-192.png" />
     <link rel="stylesheet" href="./css/app.css" />
+    <link rel="stylesheet" href="./css/features/skyjo.css" />
 </head>
 <body>
     <div class="app-shell">
@@ -37,7 +38,7 @@
             <section class="features-section" aria-labelledby="featuresTitle">
                 <div class="section-heading">
                     <h2 id="featuresTitle">Features</h2>
-                    <span class="feature-count"><span class="count-dot"></span> 1 verfügbar</span>
+                    <span class="feature-count"><span class="count-dot"></span> 2 verfügbar</span>
                 </div>
 
                 <div class="feature-grid">
@@ -53,6 +54,23 @@
                             <span class="feature-category">SPIEL · 2 SPIELER</span>
                             <span class="feature-title">Tic-Tac-Toe</span>
                             <span class="feature-description">Der Klassiker für zwischendurch. Direkt gemeinsam auf einem Gerät spielen.</span>
+                        </span>
+                        <span class="feature-arrow" aria-hidden="true">→</span>
+                    </button>
+
+                    <button class="feature-card" id="openSkyjoBtn" type="button">
+                        <span class="feature-icon feature-icon-skyjo" aria-hidden="true">
+                            <svg viewBox="0 0 48 48" fill="none">
+                                <rect x="8" y="6" width="25" height="34" rx="5" stroke="currentColor" stroke-width="2.2" />
+                                <path d="M15 15H26M15 22H26M15 29H21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+                                <path d="M29 27H37C39.2 27 41 28.8 41 31V38C41 40.2 39.2 42 37 42H29C26.8 42 25 40.2 25 38V31C25 28.8 26.8 27 29 27Z" fill="currentColor" fill-opacity=".12" stroke="currentColor" stroke-width="2" />
+                                <path d="M29.5 34.5L32.5 37.5L37 32" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </span>
+                        <span class="feature-content">
+                            <span class="feature-category">SPIEL · 2–8 SPIELER</span>
+                            <span class="feature-title">Skyjo Punkte-Zähler</span>
+                            <span class="feature-description">Runden eintragen, Punkte automatisch berechnen und den Spielstand immer im Blick behalten.</span>
                         </span>
                         <span class="feature-arrow" aria-hidden="true">→</span>
                     </button>
@@ -113,6 +131,97 @@
                     <span aria-hidden="true">⟲</span> Punkte zurücksetzen
                 </button>
             </div>
+        </section>
+
+        <section id="skyjoView" class="skyjo-view hidden" aria-labelledby="skyjoHeading">
+            <div class="skyjo-page-heading">
+                <div>
+                    <p class="eyebrow">FEATURE 02 <span class="intro-separator">/</span> SKYJO</p>
+                    <h2 id="skyjoHeading">Skyjo Punkte-Zähler</h2>
+                </div>
+                <span class="local-pill"><span></span> LOKAL · 2–8P</span>
+            </div>
+
+            <section id="skyjoSetupPanel" class="skyjo-panel" aria-labelledby="skyjoSetupTitle">
+                <div class="skyjo-panel-heading">
+                    <div>
+                        <p class="skyjo-step-label">SPIELVORBEREITUNG</p>
+                        <h3 id="skyjoSetupTitle">Wer spielt mit?</h3>
+                    </div>
+                    <span class="skyjo-step-number">01</span>
+                </div>
+                <p class="skyjo-panel-description">Füge 2 bis 8 Spieler hinzu und passe die Namen bei Bedarf an.</p>
+                <div id="skyjoPlayerList" class="skyjo-player-setup-list"></div>
+                <div class="skyjo-setup-actions">
+                    <button id="addSkyjoPlayerBtn" class="btn btn-secondary" type="button">＋ Spieler hinzufügen</button>
+                    <button id="startSkyjoBtn" class="btn btn-primary" type="button">Spiel starten <span aria-hidden="true">→</span></button>
+                </div>
+                <p id="skyjoSetupHint" class="skyjo-helper-text" aria-live="polite"></p>
+            </section>
+
+            <section id="skyjoGamePanel" class="hidden" aria-label="Skyjo-Spielstand und Rundeneingabe">
+                <div class="skyjo-section-heading">
+                    <div>
+                        <p class="skyjo-step-label">LIVE-SPIELSTAND</p>
+                        <h3>Gesamtpunkte</h3>
+                    </div>
+                    <button id="newSkyjoGameBtn" class="btn btn-secondary btn-compact" type="button">Neues Spiel</button>
+                </div>
+                <div id="skyjoTotals" class="skyjo-totals-grid" aria-live="polite"></div>
+
+                <section id="skyjoRoundEntryPanel" class="skyjo-panel skyjo-round-panel" aria-labelledby="skyjoRoundTitle">
+                    <div class="skyjo-panel-heading">
+                        <div>
+                            <p class="skyjo-step-label">RUNDE ERFASSEN</p>
+                            <h3 id="skyjoRoundTitle">Runde 1</h3>
+                        </div>
+                        <span class="skyjo-step-number">02</span>
+                    </div>
+                    <p class="skyjo-panel-description">Trage die Punkte aller Spieler ein und markiere genau einen Auslöser.</p>
+                    <div class="skyjo-input-labels"><span>SPIELER / AUSLÖSER</span><span>RUNDPUNKTE</span></div>
+                    <div id="skyjoRoundInputs" class="skyjo-round-input-list"></div>
+                    <p class="skyjo-entry-hint">Ganze Zahlen eingeben – auch 0 und Minuspunkte sind erlaubt. Wähle außerdem einen Auslöser aus.</p>
+                    <div class="skyjo-round-actions">
+                        <button id="recordSkyjoRoundBtn" class="btn btn-primary" type="button" disabled>Runde eintragen</button>
+                        <button id="endSkyjoGameBtn" class="btn btn-secondary hidden" type="button">Spiel jetzt Beenden</button>
+                    </div>
+                    <p class="skyjo-rule-note">Der Auslöser verdoppelt positive Punkte, wenn er nicht allein die niedrigste Punktzahl der Runde hat. 0 und Minuspunkte bleiben unverändert.</p>
+                </section>
+
+                <section class="skyjo-history-section" aria-labelledby="skyjoHistoryTitle">
+                    <div class="skyjo-section-heading">
+                        <div>
+                            <p class="skyjo-step-label">SPIELVERLAUF</p>
+                            <h3 id="skyjoHistoryTitle">Gespielte Runden</h3>
+                        </div>
+                        <button id="undoSkyjoRoundBtn" class="btn btn-secondary btn-compact" type="button" disabled>↶ Letzte Runde rückgängig</button>
+                    </div>
+                    <div class="skyjo-table-wrap">
+                        <table id="skyjoHistoryTable" class="skyjo-history-table">
+                            <thead id="skyjoHistoryHead"></thead>
+                            <tbody id="skyjoHistoryBody"></tbody>
+                        </table>
+                    </div>
+                    <p class="skyjo-table-legend"><span class="skyjo-trigger-marker">A</span> Auslöser <span class="skyjo-legend-divider">·</span> Verdoppelte Punkte werden als <strong>28 (14×2)</strong> angezeigt.</p>
+                </section>
+            </section>
+
+            <section id="skyjoResultPanel" class="skyjo-panel skyjo-result-panel hidden" aria-labelledby="skyjoWinnerTitle" aria-live="polite">
+                <div class="skyjo-result-icon" aria-hidden="true">🏆</div>
+                <p id="skyjoResultEyebrow" class="skyjo-step-label">SPIEL BEENDET</p>
+                <h3 id="skyjoWinnerTitle">Gewonnen!</h3>
+                <div id="skyjoWinnerNames" class="skyjo-winner-names"></div>
+                <p class="skyjo-result-caption">MIT DEN WENIGSTEN GESAMTPUNKTEN</p>
+                <div class="skyjo-ranking-heading">
+                    <h4>Endplatzierung</h4>
+                    <span>ALLE SPIELER</span>
+                </div>
+                <ol id="skyjoRankingList" class="skyjo-ranking-list"></ol>
+                <div class="skyjo-result-actions">
+                    <button id="undoSkyjoRoundResultBtn" class="btn btn-secondary" type="button">↶ Letzte Runde rückgängig</button>
+                    <button id="newSkyjoGameResultBtn" class="btn btn-primary" type="button">Neues Spiel</button>
+                </div>
+            </section>
         </section>
     </div>
 

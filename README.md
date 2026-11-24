@@ -1,27 +1,37 @@
 # MyStash
 
-MyStash is a mobile-first personal collection of small tools and features. Tic-Tac-Toe is the first available feature.
+MyStash is a mobile-first personal collection of small tools and features. The app currently includes Tic-Tac-Toe and a Skyjo score counter.
+
+## Features
+
+- **Tic-Tac-Toe:** Two-player game on one device with round and score tracking.
+- **Skyjo score counter:** 2–8 players, per-round score entry, caller doubling rule, cumulative scores, round history, undo, automatic game end at 100 points, and final ranking. The active game is saved locally in the browser.
 
 ## Project structure
 
 ```text
 MyStash/
-├── assets/                     # App icons and static assets
+├── assets/                         # App icons and static assets
 ├── css/
-│   └── app.css                 # Shared app and feature styling
+│   ├── app.css                     # Shared app and Tic-Tac-Toe styling
+│   └── features/
+│       └── skyjo.css               # Skyjo-specific responsive styling
 ├── js/
-│   ├── app.js                  # Application entry point
-│   ├── core/                   # Shared app infrastructure
+│   ├── app.js                      # Application entry point
+│   ├── core/                       # Shared app infrastructure
 │   │   ├── haptics.js
 │   │   ├── navigation.js
 │   │   └── theme.js
-│   └── features/               # Independent feature modules
-│       └── tic-tac-toe/
-│           └── index.js
+│   └── features/                   # Independent feature modules
+│       ├── tic-tac-toe/
+│       │   └── index.js
+│       └── skyjo/
+│           ├── index.js            # Skyjo interface and game state
+│           └── logic.js            # Pure scoring and ranking rules
 ├── index.html
 ├── manifest.json
-├── theme.json                  # Central MyStash color palette
-└── sw.js                       # Service worker placeholder
+├── theme.json                      # Central MyStash color palette
+└── sw.js                           # Service worker placeholder
 ```
 
 ## Theme

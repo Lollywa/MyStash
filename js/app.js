@@ -1,10 +1,12 @@
 import { initNavigation } from "./core/navigation.js";
 import { initTicTacToe } from "./features/tic-tac-toe/index.js";
+import { initSkyjo } from "./features/skyjo/index.js";
 import { loadTheme } from "./core/theme.js";
 
 // Grundfunktionen sofort initialisieren, damit die App nicht auf das Theme warten muss.
-initNavigation();
 initTicTacToe();
+const restoreSkyjo = initSkyjo();
+initNavigation(restoreSkyjo);
 
 // Farben aus theme.json laden. CSS-Fallbacks halten die App auch offline funktionsfaehig.
 loadTheme();
