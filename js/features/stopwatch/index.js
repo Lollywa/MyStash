@@ -12,10 +12,9 @@ export function initStopwatch() {
     const lapList = document.getElementById("stopwatchLaps");
     const startButton = document.getElementById("stopwatchStartBtn");
     const stopButton = document.getElementById("stopwatchStopBtn");
-    const resetButton = document.getElementById("stopwatchResetBtn");
 
     if (!view || !timeDisplay || !statusDisplay || !lapCountDisplay || !lapList ||
-        !startButton || !stopButton || !resetButton) {
+        !startButton || !stopButton) {
         console.error("Stoppuhr konnte nicht initialisiert werden: Ein Element fehlt.");
         return false;
     }
@@ -25,6 +24,8 @@ export function initStopwatch() {
     let startedAt = 0;
     let animationFrameId = null;
     let laps = [];
+
+    const mediaSession = "mediaSession" in navigator ? navigator.mediaSession : null;
 
     function elapsedAt(now = performance.now()) {
         return mode === "running"
@@ -75,20 +76,36 @@ export function initStopwatch() {
         });
     }
 
+    function updateMediaSessionState() {
+        if (!mediaSession) return;
+
+        try {
+            mediaSession.playbackState = mode === "running"
+                ? "playing"
+                : mode === "stopped" ? "paused" : "none";
+        } catch {
+            // Some browsers expose MediaSession but do not support playbackState.
+        }
+    }
+
     function renderControls() {
         startButton.textContent = mode === "running"
             ? "Runde"
             : mode === "stopped" ? "Weiter" : "Start";
-        stopButton.disabled = mode !== "running";
-        resetButton.disabled = mode === "idle" && laps.length === 0;
+
+        // The large right-hand button changes from Stop to Reset after stopping.
+        stopButton.textContent = mode === "stopped" ? "Reset" : "Stopp";
+        stopButton.disabled = mode === "idle";
 
         if (mode === "running") {
             statusDisplay.textContent = "Stoppuhr läuft";
         } else if (mode === "stopped") {
-            statusDisplay.textContent = "Gestoppt · Weiter zum Fortsetzen";
+            statusDisplay.textContent = "Gestoppt · Weiter zum Fortsetzen oder Reset zum Zurücksetzen";
         } else {
             statusDisplay.textContent = "Bereit zum Start";
         }
+
+        updateMediaSessionState();
     }
 
     function render() {
@@ -150,6 +167,11 @@ export function initStopwatch() {
         else start();
     }
 
+    function handleStopButton() {
+        if (mode === "running") stop();
+        else if (mode === "stopped") reset();
+    }
+
     function handleVolumeKey(event) {
         if (view.classList.contains("hidden") || event.repeat || event.altKey || event.ctrlKey || event.metaKey) {
             return;
@@ -174,15 +196,56 @@ export function initStopwatch() {
         else stop();
     }
 
+    function setupMediaSession() {
+        if (!mediaSession) return;
+
+        try {
+            if (typeof MediaMetadata !== "undefined") {
+                mediaSession.metadata = new MediaMetadata({
+                    title: "MyStash – Stoppuhr",
+                    artist: "MyStash · Feature 03",
+                    album: "Zeitmessung",
+                    artwork: [{
+                        src: new URL("./assets/icon-192.png", document.baseURI).href,
+                        sizes: "192x192",
+                        type: "image/png"
+                    }]
+                });
+            }
+        } catch {
+            // Metadata and artwork are optional; action handlers can still work.
+        }
+
+        const register = (action, handler) => {
+            try {
+                mediaSession.setActionHandler(action, handler);
+            } catch {
+                // Unsupported actions are ignored per the Media Session API guidance.
+            }
+        };
+
+        // These are media transport controls, not the physical volume rocker.
+        register("play", () => {
+            if (mode !== "running") start();
+        });
+        register("pause", stop);
+        register("stop", handleStopButton);
+        register("nexttrack", () => {
+            if (mode === "running") recordLap();
+        });
+
+        updateMediaSessionState();
+    }
+
     startButton.addEventListener("click", handleStartButton);
-    stopButton.addEventListener("click", stop);
-    resetButton.addEventListener("click", reset);
+    stopButton.addEventListener("click", handleStopButton);
     window.addEventListener("keydown", handleVolumeKey, true);
 
     document.addEventListener("visibilitychange", () => {
         if (mode === "running" && !document.hidden) renderClock();
     });
 
+    setupMediaSession();
     render();
 
     // Do not restore an active stopwatch after a reload; its measured interval cannot be resumed safely.
