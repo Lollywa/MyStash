@@ -1,14 +1,16 @@
 import { initNavigation } from "./core/navigation.js";
 import { initTicTacToe } from "./features/tic-tac-toe/index.js";
 import { initSkyjo } from "./features/skyjo/index.js";
+import { initStopwatch } from "./features/stopwatch/index.js";
 import { loadTheme } from "./core/theme.js";
 
-// Grundfunktionen sofort initialisieren, damit die App nicht auf das Theme warten muss.
+// Features sofort initialisieren, damit die App nicht auf das Theme warten muss.
 initTicTacToe();
 const restoreSkyjo = initSkyjo();
-initNavigation(restoreSkyjo);
+const restoreStopwatch = initStopwatch();
+initNavigation(restoreSkyjo, restoreStopwatch);
 
-// Farben aus theme.json laden. CSS-Fallbacks halten die App auch offline funktionsfaehig.
+// Farben aus theme.json laden. CSS-Fallbacks halten die App auch offline funktionsfähig.
 loadTheme();
 
 // Service Worker registrieren (Caching wird separat implementiert).

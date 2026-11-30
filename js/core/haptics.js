@@ -1,10 +1,13 @@
 /**
- * Optionale, kurze Vibrationssignale fuer Touch-Eingaben.
- * Browser ohne Vibration API werden ohne Fehler unterstuetzt.
+ * Optionale Vibrationssignale für Touch-Eingaben.
+ * Browser ohne Vibration API werden ohne Fehler unterstützt.
  */
 const HAPTIC_PATTERNS = Object.freeze({
     tap: 10,
-    move: 18
+    move: 18,
+    stopwatchStart: [18, 24, 18],
+    stopwatchLap: 14,
+    stopwatchStop: [30, 35, 30]
 });
 
 export function triggerHapticFeedback(type = "tap") {
@@ -17,12 +20,12 @@ export function triggerHapticFeedback(type = "tap") {
     try {
         return navigator.vibrate(pattern);
     } catch {
-        // Der Browser oder das Geraet kann Vibrationen blockieren.
+        // Der Browser oder das Gerät kann Vibrationen blockieren.
         return false;
     }
 }
 
-/** Fuegt einem normalen Button haptisches Feedback hinzu. */
+/** Fügt einem normalen Button haptisches Feedback hinzu. */
 export function addButtonHaptics(button) {
     if (!button) return;
 
