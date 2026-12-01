@@ -880,6 +880,7 @@ export function initBwgTraining() {
                 notes: elements.runNotesInput.value,
                 createdAt: wizard.existingRun?.createdAt
             });
+            const previousRuns = state.runs.slice();
             if (wizard.id) {
                 const index = state.runs.findIndex((run) => run.id === wizard.id);
                 if (index >= 0) state.runs[index] = newRun;
@@ -887,7 +888,12 @@ export function initBwgTraining() {
             } else {
                 state.runs.push(newRun);
             }
-            await persist();
+            const saved = await persist();
+            if (!saved) {
+                state.runs = previousRuns;
+                setFeedback(elements.runFeedback, "Der Lauf wurde noch nicht gespeichert. Bitte Cloud-Verbindung prüfen und erneut versuchen.", true);
+                return;
+            }
             state.selectedDate = wizard.date;
             state.viewYear = dateFromKey(wizard.date).getFullYear();
             state.viewMonth = dateFromKey(wizard.date).getMonth();
@@ -1139,33 +1145,45 @@ export function initBwgTraining() {
             setFeedback(elements.settingsFeedback, error.message, true);
             return;
         }
-        if (tagGroups.length !== 3) {
-            setFeedback(elements.settingsFeedback, "Die drei Tag-Gruppen konnten nicht korrekt gespeichert werden.", true);
+        if (tagGroups.length !== 2) {
+            setFeedback(elements.settingsFeedback, "Die beiden Tag-Gruppen konnten nicht korrekt gespeichert werden.", true);
             return;
         }
 
-        const teamPositions = draft.teamPositions.map((position) => {
-            const options = position.options.map((option) => ({
-                id: option.id || createId("team-tag"),
-                label: option.label.trim()
-            }));
-            if (options.length > 50 || options.some((option) => !option.label)) {
-                throw new Error(position.label + ": Jeder Mannschafts-Tag benötigt einen Namen (maximal 50).");
-            }
-            const names = options.map((option) => option.label.toLocaleLowerCase("de-AT"));
-            if (new Set(names).size !== names.length) {
-                throw new Error(position.label + ": Doppelte Tags sind nicht erlaubt.");
-            }
-            return { id: position.id, label: position.label, options };
-        });
+        let teamPositions;
+        try {
+            teamPositions = draft.teamPositions.map((position) => {
+                const options = position.options.map((option) => ({
+                    id: option.id || createId("team-tag"),
+                    label: option.label.trim()
+                }));
+                if (options.length > 50 || options.some((option) => !option.label)) {
+                    throw new Error(position.label + ": Jeder Mannschafts-Tag benötigt einen Namen (maximal 50).");
+                }
+                const names = options.map((option) => option.label.toLocaleLowerCase("de-AT"));
+                if (new Set(names).size !== names.length) {
+                    throw new Error(position.label + ": Doppelte Tags sind nicht erlaubt.");
+                }
+                return { id: position.id, label: position.label, options };
+            });
+        } catch (error) {
+            setFeedback(elements.settingsFeedback, error.message, true);
+            return;
+        }
         if (teamPositions.length !== DEFAULT_TEAM_POSITIONS.length
             || teamPositions.some((position, index) => position.id !== DEFAULT_TEAM_POSITIONS[index].id)) {
             setFeedback(elements.settingsFeedback, "Die festen Mannschaftspositionen sind unvollständig.", true);
             return;
         }
 
+        const previousSettings = state.settings;
         state.settings = { splitDefinitions: splits, faultDefinitions: faults, tagGroups, teamPositions };
-        await persist();
+        const saved = await persist();
+        if (!saved) {
+            state.settings = previousSettings;
+            setFeedback(elements.settingsFeedback, "Einstellungen wurden noch nicht gespeichert. Bitte Cloud-Verbindung prüfen und erneut versuchen.", true);
+            return;
+        }
         state.settingsDraft = null;
         showPane("calendar");
         triggerHapticFeedback("move");
@@ -1262,7 +1280,7 @@ export function initBwgTraining() {
             return;
         }
         elements.cloudSetupNotice.classList.add("hidden");
-        elements.cloudLoginForm.classList.remove("hidden");
+        elements.cloudLoginForm.classList.add("hidden");
         try {
             state.cloudClient = await createBwgCloudClient();
             state.cloudClient.auth.onAuthStateChange((_event, session) => {
@@ -1272,6 +1290,7 @@ export function initBwgTraining() {
             if (error) throw error;
             await applyCloudSession(data.session);
         } catch (error) {
+            elements.cloudLoginForm.classList.add("hidden");
             setCloudStatus("Cloud-Verbindung konnte nicht gestartet werden: " + error.message, true);
             showPane("locked");
         }
