@@ -120,6 +120,8 @@ export function initBwgTraining() {
             suction: get("bwgSuctionTagRows"),
             rating: get("bwgRatingTagRows")
         },
+        teamTagSettingsRows: get("bwgTeamTagSettingsRows"),
+        addTeamTagBtn: get("bwgAddTeamTagBtn"),
         teamPositionSettingsRows: get("bwgTeamPositionSettingsRows"),
         addTagOptionBtns: {
             suction: get("bwgAddSuctionTagBtn"),
@@ -580,27 +582,81 @@ export function initBwgTraining() {
         updatePenaltyTotal();
     }
 
+    function activeTeamTags() {
+        const tags = state.settings.teamTags.map((tag) => ({ ...tag }));
+        (state.wizard?.existingRun?.tags || [])
+            .filter((tag) => tag.groupId === "team")
+            .forEach((oldTag) => {
+                if (!tags.some((tag) => tag.id === oldTag.optionId)) {
+                    tags.push({ id: oldTag.optionId, label: oldTag.label });
+                }
+            });
+        return tags;
+    }
+
     function activeTeamPositions() {
         const positions = state.settings.teamPositions.map((position) => ({
             ...position,
-            options: position.options.map((option) => ({ ...option }))
+            tagIds: [...(position.tagIds || [])]
         }));
         (state.wizard?.existingRun?.tags || []).forEach((oldTag) => {
-            if (!oldTag.positionId) return;
+            if (oldTag.groupId !== "team" || !oldTag.positionId) return;
             let position = positions.find((item) => item.id === oldTag.positionId);
             if (!position) {
                 position = {
                     id: oldTag.positionId,
                     label: oldTag.positionLabel || oldTag.positionId,
-                    options: []
+                    tagIds: []
                 };
                 positions.push(position);
             }
-            if (!position.options.some((option) => option.id === oldTag.optionId)) {
-                position.options.push({ id: oldTag.optionId, label: oldTag.label });
-            }
+            if (!position.tagIds.includes(oldTag.optionId)) position.tagIds.push(oldTag.optionId);
         });
         return positions;
+    }
+
+    function createMultiSelectDropdown({ options, selectedIds = [], onChange, placeholder = "Tags auswählen", emptyLabel = "Keine Tags verfügbar" }) {
+        const details = document.createElement("details");
+        details.className = "bwg-multiselect";
+        const summary = document.createElement("summary");
+        summary.className = "bwg-multiselect-trigger";
+        const menu = document.createElement("div");
+        menu.className = "bwg-multiselect-menu";
+
+        const current = new Set(selectedIds);
+        const updateSummary = () => {
+            const selectedLabels = options.filter((option) => current.has(option.id)).map((option) => option.label);
+            summary.textContent = !options.length
+                ? emptyLabel
+                : selectedLabels.length === 0
+                    ? placeholder
+                    : selectedLabels.length === 1
+                        ? selectedLabels[0]
+                        : selectedLabels.length + " Tags ausgewählt";
+        };
+
+        options.forEach((option) => {
+            const label = document.createElement("label");
+            label.className = "bwg-multiselect-option";
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.checked = current.has(option.id);
+            checkbox.addEventListener("change", () => {
+                if (checkbox.checked) current.add(option.id);
+                else current.delete(option.id);
+                onChange(Array.from(current));
+                updateSummary();
+            });
+            const text = document.createElement("span");
+            text.textContent = option.label;
+            label.append(checkbox, text);
+            menu.appendChild(label);
+        });
+
+        if (!options.length) details.classList.add("bwg-multiselect-empty");
+        details.append(summary, menu);
+        updateSummary();
+        return details;
     }
 
     function renderTagGroups() {
@@ -642,40 +698,22 @@ export function initBwgTraining() {
             elements.tagGroups.appendChild(section);
         });
 
+        const teamTags = activeTeamTags();
         activeTeamPositions().forEach((position) => {
             const section = document.createElement("section");
             section.className = "bwg-tag-group bwg-team-position";
             const heading = document.createElement("h4");
             heading.textContent = position.label;
-            section.appendChild(heading);
-            const options = document.createElement("div");
-            options.className = "bwg-tag-options";
-            if (!position.options.length) {
-                const empty = document.createElement("p");
-                empty.className = "bwg-no-faults";
-                empty.textContent = "Keine Tags für diese Position hinterlegt.";
-                options.appendChild(empty);
-            } else {
-                position.options.forEach((option) => {
-                    const label = document.createElement("label");
-                    label.className = "bwg-tag-option";
-                    const checkbox = document.createElement("input");
-                    checkbox.type = "checkbox";
-                    const selectionKey = "team:" + position.id;
-                    checkbox.checked = (wizard.selectedTagIds[selectionKey] || []).includes(option.id);
-                    checkbox.addEventListener("change", () => {
-                        const selected = new Set(wizard.selectedTagIds[selectionKey] || []);
-                        if (checkbox.checked) selected.add(option.id);
-                        else selected.delete(option.id);
-                        wizard.selectedTagIds[selectionKey] = Array.from(selected);
-                    });
-                    const text = document.createElement("span");
-                    text.textContent = option.label;
-                    label.append(checkbox, text);
-                    options.appendChild(label);
-                });
-            }
-            section.append(heading, options);
+            const assignedTags = teamTags.filter((tag) => position.tagIds.includes(tag.id));
+            const selectionKey = "team:" + position.id;
+            const dropdown = createMultiSelectDropdown({
+                options: assignedTags,
+                selectedIds: wizard.selectedTagIds[selectionKey] || [],
+                placeholder: "Tags auswählen",
+                emptyLabel: "Keine Tags zugewiesen",
+                onChange: (selected) => { wizard.selectedTagIds[selectionKey] = selected; }
+            });
+            section.append(heading, dropdown);
             elements.tagGroups.appendChild(section);
         });
     }
@@ -853,6 +891,7 @@ export function initBwgTraining() {
                 selectedFaultIds,
                 faultDefinitions,
                 tagGroups: state.settings.tagGroups,
+                teamTags: activeTeamTags(),
                 teamPositions: activeTeamPositions(),
                 selectedTagIds: wizard.selectedTagIds,
                 legacyTeamTags: wizard.legacyTeamTags,
@@ -1013,6 +1052,30 @@ export function initBwgTraining() {
             });
         });
 
+        elements.teamTagSettingsRows.replaceChildren();
+        draft.teamTags.forEach((tag, index) => {
+            const row = document.createElement("div");
+            row.className = "bwg-settings-row";
+            const input = document.createElement("input");
+            input.className = "bwg-settings-input";
+            input.type = "text";
+            input.maxLength = 55;
+            input.value = tag.label;
+            input.placeholder = "Mannschafts-Tag " + (index + 1);
+            input.setAttribute("aria-label", "Mannschafts-Tag " + (index + 1));
+            input.addEventListener("input", () => { tag.label = input.value; });
+            const remove = makeButton("×", "bwg-settings-icon bwg-settings-remove", () => {
+                draft.teamTags.splice(index, 1);
+                draft.teamPositions.forEach((position) => {
+                    position.tagIds = (position.tagIds || []).filter((id) => id !== tag.id);
+                });
+                renderSettings();
+            });
+            remove.setAttribute("aria-label", "Mannschafts-Tag entfernen");
+            row.append(input, remove);
+            elements.teamTagSettingsRows.appendChild(row);
+        });
+
         elements.teamPositionSettingsRows.replaceChildren();
         draft.teamPositions.forEach((position) => {
             const section = document.createElement("section");
@@ -1021,34 +1084,15 @@ export function initBwgTraining() {
             header.className = "bwg-settings-title-row";
             const heading = document.createElement("h4");
             heading.textContent = position.label;
-            const add = makeButton("＋ Tag hinzufügen", "btn btn-secondary btn-compact", () => {
-                if (position.options.length >= 50) return;
-                position.options.push({ id: createId("team-tag"), label: "" });
-                renderSettings();
+            const dropdown = createMultiSelectDropdown({
+                options: draft.teamTags,
+                selectedIds: position.tagIds || [],
+                placeholder: "Tags zuweisen",
+                emptyLabel: "Zuerst Tags anlegen",
+                onChange: (selected) => { position.tagIds = selected; }
             });
-            header.append(heading, add);
-            const rows = document.createElement("div");
-            rows.className = "bwg-settings-rows";
-            position.options.forEach((option, index) => {
-                const row = document.createElement("div");
-                row.className = "bwg-settings-row";
-                const input = document.createElement("input");
-                input.className = "bwg-settings-input";
-                input.type = "text";
-                input.maxLength = 55;
-                input.value = option.label;
-                input.placeholder = "Tag für " + position.label;
-                input.setAttribute("aria-label", "Tag für " + position.label);
-                input.addEventListener("input", () => { option.label = input.value; });
-                const remove = makeButton("×", "bwg-settings-icon bwg-settings-remove", () => {
-                    position.options.splice(index, 1);
-                    renderSettings();
-                });
-                remove.setAttribute("aria-label", "Tag entfernen");
-                row.append(input, remove);
-                rows.appendChild(row);
-            });
-            section.append(header, rows);
+            header.append(heading);
+            section.append(header, dropdown);
             elements.teamPositionSettingsRows.appendChild(section);
         });
     }
@@ -1061,9 +1105,10 @@ export function initBwgTraining() {
                 ...group,
                 options: group.options.map((option) => ({ ...option }))
             })),
+            teamTags: state.settings.teamTags.map((tag) => ({ ...tag })),
             teamPositions: state.settings.teamPositions.map((position) => ({
                 ...position,
-                options: position.options.map((option) => ({ ...option }))
+                tagIds: [...(position.tagIds || [])]
             }))
         };
         setFeedback(elements.settingsFeedback, "");
@@ -1131,21 +1176,33 @@ export function initBwgTraining() {
             return;
         }
 
+        let teamTags;
+        try {
+            teamTags = draft.teamTags.map((tag) => ({
+                id: tag.id || createId("team-tag"),
+                label: tag.label.trim()
+            }));
+            if (teamTags.length > 50 || teamTags.some((tag) => !tag.label)) {
+                throw new Error("Jeder Mannschafts-Tag benötigt einen Namen (maximal 50).");
+            }
+            const names = teamTags.map((tag) => tag.label.toLocaleLowerCase("de-AT"));
+            if (new Set(names).size !== names.length) {
+                throw new Error("Jeder globale Mannschafts-Tag muss einen eindeutigen Namen haben.");
+            }
+        } catch (error) {
+            setFeedback(elements.settingsFeedback, error.message, true);
+            return;
+        }
+
         let teamPositions;
         try {
+            const allowedTagIds = new Set(teamTags.map((tag) => tag.id));
             teamPositions = draft.teamPositions.map((position) => {
-                const options = position.options.map((option) => ({
-                    id: option.id || createId("team-tag"),
-                    label: option.label.trim()
-                }));
-                if (options.length > 50 || options.some((option) => !option.label)) {
-                    throw new Error(position.label + ": Jeder Mannschafts-Tag benötigt einen Namen (maximal 50).");
+                const tagIds = Array.from(new Set(position.tagIds || []));
+                if (tagIds.some((id) => !allowedTagIds.has(id))) {
+                    throw new Error(position.label + ": Es wurde ein nicht vorhandener Tag zugewiesen.");
                 }
-                const names = options.map((option) => option.label.toLocaleLowerCase("de-AT"));
-                if (new Set(names).size !== names.length) {
-                    throw new Error(position.label + ": Doppelte Tags sind nicht erlaubt.");
-                }
-                return { id: position.id, label: position.label, options };
+                return { id: position.id, label: position.label, tagIds };
             });
         } catch (error) {
             setFeedback(elements.settingsFeedback, error.message, true);
@@ -1158,7 +1215,7 @@ export function initBwgTraining() {
         }
 
         const previousSettings = state.settings;
-        state.settings = { splitDefinitions: splits, faultDefinitions: faults, tagGroups, teamPositions };
+        state.settings = { splitDefinitions: splits, faultDefinitions: faults, tagGroups, teamTags, teamPositions };
         const saved = await persist();
         if (!saved) {
             state.settings = previousSettings;
@@ -1217,6 +1274,12 @@ export function initBwgTraining() {
         state.settingsDraft.faultDefinitions.push({ id: createId("fault"), label: "", penaltyMilliseconds: null });
         renderSettings();
         elements.faultSettingsRows.lastElementChild?.querySelector("input")?.focus();
+    });
+    elements.addTeamTagBtn.addEventListener("click", () => {
+        if (state.settingsDraft.teamTags.length >= 50) return;
+        state.settingsDraft.teamTags.push({ id: createId("team-tag"), label: "" });
+        renderSettings();
+        elements.teamTagSettingsRows.lastElementChild?.querySelector("input")?.focus();
     });
     Object.entries(elements.addTagOptionBtns).forEach(([groupId, button]) => {
         button.addEventListener("click", () => {
@@ -1282,7 +1345,7 @@ export function initBwgTraining() {
         elements.addRunBtn, elements.wizardCancelBtn, elements.wizardPrevBtn, elements.wizardSkipBtn,
         elements.wizardNextBtn, elements.summaryBackBtn, elements.saveRunBtn,
         elements.settingsCancelBtn, elements.settingsDiscardBtn, elements.addSplitBtn,
-        elements.addFaultBtn, elements.saveSettingsBtn,
+        elements.addFaultBtn, elements.saveSettingsBtn, elements.addTeamTagBtn,
         elements.cloudSignOutBtn,
         ...Object.values(elements.addTagOptionBtns)
     ].forEach(addButtonHaptics);
