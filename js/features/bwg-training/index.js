@@ -19,6 +19,7 @@ import {
     normalizeTrainingData,
     parseSecondsToMilliseconds,
     rankTrainingRuns,
+    getTrainingStatistics,
     sortRunsForDate
 } from "./logic.js";
 
@@ -76,7 +77,23 @@ export function initBwgTraining() {
         wizardPane: get("bwgWizardPane"),
         settingsPane: get("bwgSettingsPane"),
         leaderboardPane: get("bwgLeaderboardPane"),
+        statisticsPane: get("bwgStatisticsPane"),
         openSettingsBtn: get("bwgOpenSettingsBtn"),
+        openStatisticsBtn: get("bwgOpenStatisticsBtn"),
+        statisticsBackBtn: get("bwgStatisticsBackBtn"),
+        statisticsPeriod: get("bwgStatisticsPeriod"),
+        statisticsErrorMode: get("bwgStatisticsErrorMode"),
+        statisticsRatingTags: get("bwgStatisticsRatingTags"),
+        statisticsSuctionTags: get("bwgStatisticsSuctionTags"),
+        statisticsTeamTags: get("bwgStatisticsTeamTags"),
+        statisticsCards: get("bwgStatisticsCards"),
+        statisticsSplits: get("bwgStatisticsSplits"),
+        statisticsTrend: get("bwgStatisticsTrend"),
+        statisticsFaults: get("bwgStatisticsFaults"),
+        statisticsSuctionUsage: get("bwgStatisticsSuctionUsage"),
+        statisticsRatings: get("bwgStatisticsRatings"),
+        statisticsTeamUsage: get("bwgStatisticsTeamUsage"),
+        resetStatisticsFiltersBtn: get("bwgResetStatisticsFiltersBtn"),
         openLeaderboardBtn: get("bwgOpenLeaderboardBtn"),
         leaderboardBackBtn: get("bwgLeaderboardBackBtn"),
         leaderboardPeriod: get("bwgLeaderboardPeriod"),
@@ -172,6 +189,13 @@ export function initBwgTraining() {
             suctionIds: [],
             teamTagKeys: [],
             includeErrors: false
+        },
+        statisticsFilters: {
+            period: "all",
+            errorMode: "all",
+            ratingIds: [],
+            suctionIds: [],
+            teamTagKeys: []
         }
     };
 
@@ -275,6 +299,8 @@ export function initBwgTraining() {
             state.cloudReady = false;
             state.cloudUser = null;
             elements.openSettingsBtn.disabled = true;
+            elements.openLeaderboardBtn.disabled = true;
+            elements.openStatisticsBtn.disabled = true;
             elements.cloudSignedIn.classList.add("hidden");
             elements.cloudLoginForm.classList.toggle("hidden", !isSupabaseConfigured());
             if (!isSupabaseConfigured()) elements.cloudSetupNotice.classList.remove("hidden");
@@ -302,6 +328,8 @@ export function initBwgTraining() {
             state.cloudUser = session.user;
             state.cloudReady = true;
             elements.openSettingsBtn.disabled = false;
+            elements.openLeaderboardBtn.disabled = false;
+            elements.openStatisticsBtn.disabled = false;
 
             // Upload the existing browser data once, then remove the old local copy.
             // Remote rows take priority when the same run ID exists on both sides.
@@ -324,6 +352,8 @@ export function initBwgTraining() {
             console.error("Bewerbsgruppen-Training: Cloud-Daten konnten nicht geladen werden:", error);
             state.cloudReady = false;
             elements.openSettingsBtn.disabled = true;
+            elements.openLeaderboardBtn.disabled = true;
+            elements.openStatisticsBtn.disabled = true;
             elements.cloudSignedIn.classList.add("hidden");
             elements.cloudLoginForm.classList.remove("hidden");
             setCloudStatus("Cloud-Verbindung fehlgeschlagen: " + (error.message || "Unbekannter Fehler"), true);
@@ -337,11 +367,15 @@ export function initBwgTraining() {
         elements.wizardPane.classList.toggle("hidden", pane !== "wizard");
         elements.settingsPane.classList.toggle("hidden", pane !== "settings");
         elements.leaderboardPane.classList.toggle("hidden", pane !== "leaderboard");
-        elements.openLeaderboardBtn.disabled = pane !== "calendar";
+        elements.statisticsPane.classList.toggle("hidden", pane !== "statistics");
+        elements.openLeaderboardBtn.disabled = !state.cloudReady || pane !== "calendar";
+        elements.openStatisticsBtn.disabled = !state.cloudReady || pane !== "calendar";
         if (pane === "locked") {
             elements.calendarPane.classList.add("hidden");
             elements.wizardPane.classList.add("hidden");
             elements.settingsPane.classList.add("hidden");
+            elements.leaderboardPane.classList.add("hidden");
+            elements.statisticsPane.classList.add("hidden");
             return;
         }
         if (pane === "calendar") {
@@ -349,6 +383,8 @@ export function initBwgTraining() {
             renderSelectedDay();
         } else if (pane === "leaderboard") {
             renderLeaderboard();
+        } else if (pane === "statistics") {
+            renderStatistics();
         }
     }
 
@@ -907,6 +943,161 @@ export function initBwgTraining() {
             }
         }));
         renderLeaderboardResults(metricOptions);
+    }
+
+
+    function appendStatisticsCard(container, label, value, detail) {
+        const card = document.createElement("article");
+        card.className = "bwg-stat-card";
+        const title = document.createElement("span");
+        title.className = "bwg-stat-card-label";
+        title.textContent = label;
+        const metric = document.createElement("strong");
+        metric.className = "bwg-stat-card-value";
+        metric.textContent = value;
+        const note = document.createElement("small");
+        note.className = "bwg-stat-card-detail";
+        note.textContent = detail;
+        card.append(title, metric, note);
+        container.appendChild(card);
+    }
+
+    function appendStatisticsList(container, items, emptyText, detailForItem) {
+        container.replaceChildren();
+        if (!items.length) {
+            const empty = document.createElement("p");
+            empty.className = "bwg-stat-empty";
+            empty.textContent = emptyText;
+            container.appendChild(empty);
+            return;
+        }
+        items.forEach((item) => {
+            const row = document.createElement("div");
+            row.className = "bwg-stat-list-row";
+            const label = document.createElement("strong");
+            label.textContent = item.label;
+            const detail = document.createElement("small");
+            detail.textContent = detailForItem(item);
+            row.append(label, detail);
+            container.appendChild(row);
+        });
+    }
+
+    function renderStatisticsResults() {
+        const stats = getTrainingStatistics(state.runs, state.statisticsFilters, localDateKey());
+        elements.statisticsCards.replaceChildren();
+        appendStatisticsCard(elements.statisticsCards, "Läufe gesamt", String(stats.totalRuns), "Passend zu den aktuellen Filtern");
+        appendStatisticsCard(elements.statisticsCards, "Ohne Fehler", String(stats.cleanRuns), "Fehlerfreie Läufe");
+        appendStatisticsCard(elements.statisticsCards, "Mit Fehler", String(stats.errorRuns), "Mindestens ein Fehler / Strafpunkt");
+        appendStatisticsCard(elements.statisticsCards, "Fehlerfrei-Quote", stats.cleanPercentage.toFixed(1).replace(".", ",") + " %", "Anteil fehlerfreier Läufe");
+        appendStatisticsCard(elements.statisticsCards, "Ø Laufzeit", formatMilliseconds(stats.averageOverallMilliseconds), "Gemessene Zeit ohne Strafsekunden");
+        appendStatisticsCard(elements.statisticsCards, "Ø inkl. Strafe", formatMilliseconds(stats.averageResultMilliseconds), "Laufzeit plus Strafsekunden");
+        appendStatisticsCard(elements.statisticsCards, "Ø Strafzeit", formatMilliseconds(stats.averagePenaltyMilliseconds), "Durchschnitt pro erfasstem Lauf");
+        appendStatisticsCard(elements.statisticsCards, "Schnellster Lauf", formatMilliseconds(stats.fastestResultMilliseconds), "Inklusive Strafsekunden");
+
+        elements.statisticsSplits.replaceChildren();
+        if (!stats.splitStats.length) {
+            const empty = document.createElement("p");
+            empty.className = "bwg-stat-empty";
+            empty.textContent = "Für diese Filter sind keine Zwischenzeiten vorhanden.";
+            elements.statisticsSplits.appendChild(empty);
+        } else {
+            const table = document.createElement("div");
+            table.className = "bwg-stat-split-table";
+            const header = document.createElement("div");
+            header.className = "bwg-stat-split-row bwg-stat-split-header";
+            ["Zwischenzeit", "Ø ab Start", "Ø Abschnitt", "Messungen"].forEach((value) => {
+                const cell = document.createElement("span");
+                cell.textContent = value;
+                header.appendChild(cell);
+            });
+            table.appendChild(header);
+            stats.splitStats.forEach((split) => {
+                const row = document.createElement("div");
+                row.className = "bwg-stat-split-row";
+                [
+                    split.label,
+                    formatMilliseconds(split.averageRunningMilliseconds),
+                    formatMilliseconds(split.averageIntervalMilliseconds),
+                    Math.max(split.runningCount, split.intervalCount) + " Läufe"
+                ].forEach((value) => {
+                    const cell = document.createElement("span");
+                    cell.textContent = value;
+                    row.appendChild(cell);
+                });
+                table.appendChild(row);
+            });
+            elements.statisticsSplits.appendChild(table);
+        }
+
+        elements.statisticsTrend.replaceChildren();
+        const maxTrendCount = Math.max(1, ...stats.trend.map((item) => item.count));
+        stats.trend.forEach((item) => {
+            const row = document.createElement("div");
+            row.className = "bwg-stat-trend-row";
+            const heading = document.createElement("div");
+            heading.className = "bwg-stat-trend-heading";
+            const label = document.createElement("strong");
+            label.textContent = item.label;
+            const count = document.createElement("span");
+            count.textContent = item.count + (item.count === 1 ? " Lauf" : " Läufe");
+            heading.append(label, count);
+            const track = document.createElement("div");
+            track.className = "bwg-stat-trend-track";
+            const bar = document.createElement("span");
+            bar.style.width = (item.count / maxTrendCount * 100) + "%";
+            track.appendChild(bar);
+            const details = document.createElement("small");
+            details.textContent = "Ø " + formatMilliseconds(item.averageOverallMilliseconds)
+                + " · " + item.cleanPercentage.toFixed(1).replace(".", ",") + " % fehlerfrei";
+            row.append(heading, track, details);
+            elements.statisticsTrend.appendChild(row);
+        });
+        const trendNote = document.createElement("p");
+        trendNote.className = "bwg-field-hint";
+        trendNote.textContent = stats.trendScopeLabel;
+        elements.statisticsTrend.appendChild(trendNote);
+
+        appendStatisticsList(elements.statisticsFaults, stats.faultStats,
+            "In den gefilterten Läufen wurden keine Fehler erfasst.",
+            (item) => item.count + "× · " + formatMilliseconds(item.totalPenaltyMilliseconds) + " Strafzeit");
+        appendStatisticsList(elements.statisticsSuctionUsage, stats.tagStats.suction,
+            "Keine Sauger-Tags in den gefilterten Läufen.",
+            (item) => item.count + "× · Ø " + formatMilliseconds(item.averageOverallMilliseconds));
+        appendStatisticsList(elements.statisticsRatings, stats.tagStats.rating,
+            "Keine Wertungs-Tags in den gefilterten Läufen.",
+            (item) => item.count + "× · Ø " + formatMilliseconds(item.averageOverallMilliseconds));
+        appendStatisticsList(elements.statisticsTeamUsage, stats.tagStats.team,
+            "Keine Mannschafts-Tags in den gefilterten Läufen.",
+            (item) => item.count + "× · Ø " + formatMilliseconds(item.averageOverallMilliseconds));
+    }
+
+    function renderStatistics() {
+        const filters = state.statisticsFilters;
+        elements.statisticsPeriod.value = filters.period;
+        elements.statisticsErrorMode.value = filters.errorMode;
+        elements.statisticsRatingTags.replaceChildren(createMultiSelectDropdown({
+            options: getLeaderboardTagOptions("rating"),
+            selectedIds: filters.ratingIds,
+            placeholder: "Alle Wertungen",
+            emptyLabel: "Keine Wertungen vorhanden",
+            onChange: (selected) => { filters.ratingIds = selected; renderStatisticsResults(); }
+        }));
+        elements.statisticsSuctionTags.replaceChildren(createMultiSelectDropdown({
+            options: getLeaderboardTagOptions("suction"),
+            selectedIds: filters.suctionIds,
+            placeholder: "Alle Sauger",
+            emptyLabel: "Keine Sauger vorhanden",
+            onChange: (selected) => { filters.suctionIds = selected; renderStatisticsResults(); }
+        }));
+        elements.statisticsTeamTags.replaceChildren(createMultiSelectDropdown({
+            options: getLeaderboardTeamTagOptions(),
+            selectedIds: filters.teamTagKeys,
+            placeholder: "Alle Mannschafts-Tags",
+            emptyLabel: "Noch keine Mannschafts-Tags in Läufen",
+            onChange: (selected) => { filters.teamTagKeys = selected; renderStatisticsResults(); }
+        }));
+        renderStatisticsResults();
     }
 
     function renderTagGroups() {
@@ -1504,7 +1695,27 @@ export function initBwgTraining() {
     elements.addRunBtn.addEventListener("click", () => openWizard());
     elements.openSettingsBtn.addEventListener("click", openSettings);
     elements.openLeaderboardBtn.addEventListener("click", () => showPane("leaderboard"));
+    elements.openStatisticsBtn.addEventListener("click", () => showPane("statistics"));
+    elements.statisticsBackBtn.addEventListener("click", () => showPane("calendar"));
     elements.leaderboardBackBtn.addEventListener("click", () => showPane("calendar"));
+    elements.statisticsPeriod.addEventListener("change", () => {
+        state.statisticsFilters.period = elements.statisticsPeriod.value;
+        renderStatisticsResults();
+    });
+    elements.statisticsErrorMode.addEventListener("change", () => {
+        state.statisticsFilters.errorMode = elements.statisticsErrorMode.value;
+        renderStatisticsResults();
+    });
+    elements.resetStatisticsFiltersBtn.addEventListener("click", () => {
+        state.statisticsFilters = {
+            period: "all",
+            errorMode: "all",
+            ratingIds: [],
+            suctionIds: [],
+            teamTagKeys: []
+        };
+        renderStatistics();
+    });
     elements.leaderboardPeriod.addEventListener("change", () => {
         state.leaderboardFilters.period = elements.leaderboardPeriod.value;
         renderLeaderboardResults(getLeaderboardMetricOptions());
@@ -1627,7 +1838,8 @@ export function initBwgTraining() {
     })();
 
     [
-        elements.openSettingsBtn, elements.openLeaderboardBtn, elements.leaderboardBackBtn,
+        elements.openSettingsBtn, elements.openLeaderboardBtn, elements.openStatisticsBtn,
+        elements.statisticsBackBtn, elements.leaderboardBackBtn, elements.resetStatisticsFiltersBtn,
         elements.resetLeaderboardFiltersBtn, elements.prevMonthBtn, elements.nextMonthBtn, elements.todayBtn,
         elements.addRunBtn, elements.wizardCancelBtn, elements.wizardPrevBtn, elements.wizardSkipBtn,
         elements.wizardNextBtn, elements.summaryBackBtn, elements.saveRunBtn,
