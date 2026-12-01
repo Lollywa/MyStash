@@ -13,10 +13,21 @@ MyStash is a mobile-first personal collection of small tools and features. The a
 
 ## Supabase cloud storage for Bewerbsgruppen Training
 
-1. Create a Supabase project.
-2. Run \`supabase/migrations/20261201000100_bwg_training_cloud.sql\` in the Supabase SQL Editor.
-3. Copy the Project URL and the Publishable Key into \`js/core/cloud-config.js\`. Do not use a secret or service-role key in the browser.
-4. In Supabase Auth URL Configuration, set the Site URL to the deployed MyStash address and add that address (plus any local development URL) to the allowed Redirect URLs.
-5. Open Bewerbsgruppen Training on each device and request a magic link using the same email address.
+The production Supabase project is already provisioned in the Frankfurt region (\`eu-central-1\`), and the migration \`supabase/migrations/20261201000100_bwg_training_cloud.sql\` has been applied. The public Project URL and Publishable Key are configured in \`js/core/cloud-config.js\`. Never place a service-role or secret key in browser code.
+
+### Auth URL configuration
+
+In the Supabase Dashboard, open **Authentication → URL Configuration** and set:
+
+- **Site URL:** \`https://lollywa.github.io/MyStash/\`
+- **Additional Redirect URLs:** \`https://lollywa.github.io/MyStash/**\`
+
+For local development, add the exact local app URL or a suitable local wildcard separately.
+
+### Sign in and data ownership
+
+1. Open Bewerbsgruppen Training on each device.
+2. Request a magic link using the same email address on every device.
+3. Open the link on the device where the user wants to sign in.
 
 The app stores run records and settings in Supabase Postgres. Row Level Security restricts access to the authenticated user's own rows. Existing local training data is merged into the cloud on first login and removed from the local training-data key after a successful upload. The Supabase Auth session remains stored locally so the user stays signed in.
