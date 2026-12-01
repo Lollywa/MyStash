@@ -96,6 +96,17 @@ export function initBwgTraining() {
         splitSettingsRows: get("bwgSplitSettingsRows"),
         addFaultBtn: get("bwgAddFaultBtn"),
         faultSettingsRows: get("bwgFaultSettingsRows"),
+        tagGroups: get("bwgTagGroups"),
+        tagSettingsRows: {
+            suction: get("bwgSuctionTagRows"),
+            rating: get("bwgRatingTagRows"),
+            team: get("bwgTeamTagRows")
+        },
+        addTagOptionBtns: {
+            suction: get("bwgAddSuctionTagBtn"),
+            rating: get("bwgAddRatingTagBtn"),
+            team: get("bwgAddTeamTagBtn")
+        },
         settingsFeedback: get("bwgSettingsFeedback"),
         saveSettingsBtn: get("bwgSaveSettingsBtn")
     };
@@ -120,7 +131,7 @@ export function initBwgTraining() {
     function persist() {
         try {
             window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
-                version: 2,
+                version: 3,
                 settings: state.settings,
                 runs: state.runs
             }));
@@ -275,6 +286,12 @@ export function initBwgTraining() {
                 chip.textContent = `${fault.label} +${formatMilliseconds(fault.penaltyMilliseconds)}`;
                 extras.appendChild(chip);
             });
+            run.tags.forEach((tag) => {
+                const chip = document.createElement("span");
+                chip.className = "bwg-run-tag-chip";
+                chip.textContent = tag.groupLabel + ": " + tag.label;
+                extras.appendChild(chip);
+            });
             if (run.legacyPenaltyMilliseconds > 0) {
                 const chip = document.createElement("span");
                 chip.className = "bwg-run-extra-chip";
@@ -340,17 +357,23 @@ export function initBwgTraining() {
     function renderSplitStep() {
         const wizard = state.wizard;
         const definition = wizard.definitions[wizard.stepIndex];
+        const isEditingSavedRun = Boolean(wizard.existingRun);
         elements.splitStepPane.classList.remove("hidden");
         elements.summaryPane.classList.add("hidden");
-        elements.wizardEyebrow.textContent = wizard.existingRun ? "LAUF BEARBEITEN" : "LAUF ERFASSEN";
-        elements.wizardHeading.textContent = `Zwischenzeit ${wizard.stepIndex + 1}`;
-        elements.wizardProgress.textContent = `${wizard.stepIndex + 1} / ${wizard.definitions.length}`;
+        elements.wizardEyebrow.textContent = isEditingSavedRun ? "LAUF BEARBEITEN" : "LAUF ERFASSEN";
+        elements.wizardHeading.textContent = isEditingSavedRun ? "Zwischenzeit bearbeiten" : "Zwischenzeit " + (wizard.stepIndex + 1);
+        elements.wizardProgress.textContent = (wizard.stepIndex + 1) + " / " + wizard.definitions.length;
         elements.currentSplitName.textContent = definition.label;
         elements.runningTimeInput.value = formatInputMilliseconds(wizard.splitValues[definition.id]);
         elements.runningTimeInput.placeholder = wizard.stepIndex === 0 ? "z. B. 2,50" : "laufende Zeit";
-        elements.wizardPrevBtn.textContent = wizard.stepIndex === 0 ? "Zurück zum Tag" : "Zurück";
+        elements.wizardPrevBtn.textContent = isEditingSavedRun
+            ? "Zur Übersicht"
+            : wizard.stepIndex === 0 ? "Zurück zum Tag" : "Zurück";
+        elements.wizardSkipBtn.textContent = isEditingSavedRun ? "Als n.V. markieren" : "Überspringen";
         elements.wizardSkipBtn.disabled = false;
-        elements.wizardNextBtn.textContent = wizard.stepIndex === wizard.definitions.length - 1 ? "Auswertung" : "Weiter";
+        elements.wizardNextBtn.textContent = isEditingSavedRun
+            ? "Zeit speichern"
+            : wizard.stepIndex === wizard.definitions.length - 1 ? "Auswertung" : "Weiter";
         updateIntervalPreview();
         window.requestAnimationFrame(() => elements.runningTimeInput.focus({ preventScroll: true }));
     }
@@ -365,16 +388,21 @@ export function initBwgTraining() {
 
     function renderWizardSummary() {
         const wizard = state.wizard;
-        elements.wizardEyebrow.textContent = wizard.existingRun ? "LAUF BEARBEITEN" : "LAUF ABSCHLIESSEN";
-        elements.wizardHeading.textContent = "Lauf abschließen";
-        elements.wizardProgress.textContent = `${wizard.definitions.length} / ${wizard.definitions.length} · Übersicht`;
+        const isEditingSavedRun = Boolean(wizard.existingRun);
+        elements.wizardEyebrow.textContent = isEditingSavedRun ? "LAUF BEARBEITEN" : "LAUF ABSCHLIESSEN";
+        elements.wizardHeading.textContent = isEditingSavedRun ? "Zeitübersicht" : "Lauf abschließen";
+        elements.wizardProgress.textContent = isEditingSavedRun
+            ? wizard.definitions.length + " Messpunkte"
+            : wizard.definitions.length + " / " + wizard.definitions.length + " · Übersicht";
         elements.splitStepPane.classList.add("hidden");
         elements.summaryPane.classList.remove("hidden");
+        elements.summaryBackBtn.hidden = isEditingSavedRun;
         elements.wizardSplitSummary.replaceChildren();
 
         wizard.definitions.forEach((definition, index) => {
-            const row = document.createElement("div");
-            row.className = "bwg-summary-split";
+            const row = document.createElement(isEditingSavedRun ? "button" : "div");
+            if (isEditingSavedRun) row.type = "button";
+            row.className = "bwg-summary-split" + (isEditingSavedRun ? " bwg-summary-split-action" : "");
             const name = document.createElement("span");
             name.textContent = definition.label;
             const running = document.createElement("strong");
@@ -391,12 +419,19 @@ export function initBwgTraining() {
             }
             interval.textContent = intervalValue === null
                 ? "Zeit n.V."
-                : `${previousLabel === "Start" ? "ab Start" : `ab ${previousLabel}`}: ${formatMilliseconds(intervalValue)}`;
+                : (previousLabel === "Start" ? "ab Start" : "ab " + previousLabel) + ": " + formatMilliseconds(intervalValue);
             row.append(name, running, interval);
+            if (isEditingSavedRun) {
+                row.setAttribute("aria-label", definition.label + " bearbeiten");
+                row.addEventListener("click", () => {
+                    wizard.stepIndex = index;
+                    renderSplitStep();
+                });
+            }
             elements.wizardSplitSummary.appendChild(row);
         });
 
-        if (!wizard.overallTouched && !wizard.existingRun) {
+        if (!wizard.overallTouched && !isEditingSavedRun) {
             const finalSplit = wizard.definitions[wizard.definitions.length - 1];
             const finalTime = finalSplit ? wizard.splitValues[finalSplit.id] : null;
             if (Number.isSafeInteger(finalTime)) {
@@ -405,7 +440,71 @@ export function initBwgTraining() {
             wizard.overallTouched = true;
         }
         renderFaultOptions();
+        renderTagGroups();
         updatePenaltyTotal();
+    }
+
+    function activeTagGroups() {
+        const groups = state.settings.tagGroups.map((group) => ({
+            ...group,
+            options: group.options.map((option) => ({ ...option }))
+        }));
+        (state.wizard?.existingRun?.tags || []).forEach((oldTag) => {
+            let group = groups.find((item) => item.id === oldTag.groupId);
+            if (!group) {
+                group = {
+                    id: oldTag.groupId,
+                    code: "",
+                    title: oldTag.groupLabel || oldTag.groupId,
+                    options: []
+                };
+                groups.push(group);
+            }
+            if (!group.options.some((option) => option.id === oldTag.optionId)) {
+                group.options.push({ id: oldTag.optionId, label: oldTag.label });
+            }
+        });
+        return groups;
+    }
+
+    function renderTagGroups() {
+        const wizard = state.wizard;
+        elements.tagGroups.replaceChildren();
+        activeTagGroups().forEach((group) => {
+            const section = document.createElement("section");
+            section.className = "bwg-tag-group";
+            const heading = document.createElement("h4");
+            heading.textContent = group.title;
+            section.appendChild(heading);
+            const options = document.createElement("div");
+            options.className = "bwg-tag-options";
+            if (!group.options.length) {
+                const empty = document.createElement("p");
+                empty.className = "bwg-no-faults";
+                empty.textContent = "Noch keine Auswahl angelegt. Ergänze Optionen in den Einstellungen.";
+                options.appendChild(empty);
+            } else {
+                group.options.forEach((option) => {
+                    const label = document.createElement("label");
+                    label.className = "bwg-tag-option";
+                    const checkbox = document.createElement("input");
+                    checkbox.type = "checkbox";
+                    checkbox.checked = (wizard.selectedTagIds[group.id] || []).includes(option.id);
+                    checkbox.addEventListener("change", () => {
+                        const selected = new Set(wizard.selectedTagIds[group.id] || []);
+                        if (checkbox.checked) selected.add(option.id);
+                        else selected.delete(option.id);
+                        wizard.selectedTagIds[group.id] = Array.from(selected);
+                    });
+                    const text = document.createElement("span");
+                    text.textContent = option.label;
+                    label.append(checkbox, text);
+                    options.appendChild(label);
+                });
+            }
+            section.append(heading, options);
+            elements.tagGroups.appendChild(section);
+        });
     }
 
     function activeFaultDefinitions() {
@@ -469,28 +568,29 @@ export function initBwgTraining() {
     }
 
     function openWizard(existingRun = null) {
-        const definitions = state.settings.splitDefinitions.map((item) => ({ ...item }));
-        if (existingRun) {
-            existingRun.splits.forEach((oldSplit) => {
-                if (!definitions.some((item) => item.id === oldSplit.id)) {
-                    definitions.push({ id: oldSplit.id, label: oldSplit.label });
-                }
-            });
-        }
+        const definitions = existingRun?.splits?.length
+            ? existingRun.splits.map((item) => ({ id: item.id, label: item.label }))
+            : state.settings.splitDefinitions.map((item) => ({ ...item }));
         const splitValues = Object.fromEntries(definitions.map((definition) => {
             const oldSplit = existingRun?.splits.find((item) => item.id === definition.id);
             return [definition.id, oldSplit?.runningMilliseconds ?? null];
         }));
+        const selectedTagIds = {};
+        (existingRun?.tags || []).forEach((tag) => {
+            if (!selectedTagIds[tag.groupId]) selectedTagIds[tag.groupId] = [];
+            selectedTagIds[tag.groupId].push(tag.optionId);
+        });
         state.wizard = {
             id: existingRun?.id || null,
             existingRun,
-            date: state.selectedDate,
+            date: existingRun?.date || state.selectedDate,
             definitions,
             splitValues,
-            stepIndex: 0,
+            stepIndex: existingRun ? definitions.length : 0,
             overallTime: existingRun ? formatInputMilliseconds(existingRun.overallMilliseconds) : "",
             overallTouched: Boolean(existingRun),
             selectedFaultIds: new Set(existingRun?.faults.map((fault) => fault.id) || []),
+            selectedTagIds,
             legacyPenaltyMilliseconds: existingRun?.legacyPenaltyMilliseconds || 0,
             faultPoints: existingRun?.faultPoints || 0,
             notes: existingRun?.notes || ""
@@ -520,7 +620,7 @@ export function initBwgTraining() {
             }
             wizard.splitValues[definition.id] = value;
             setFeedback(elements.splitFeedback, "");
-            wizard.stepIndex += 1;
+            wizard.stepIndex = wizard.existingRun ? wizard.definitions.length : wizard.stepIndex + 1;
             renderWizard();
         } catch (error) {
             setFeedback(elements.splitFeedback, error.message, true);
@@ -531,12 +631,17 @@ export function initBwgTraining() {
         const wizard = state.wizard;
         wizard.splitValues[wizard.definitions[wizard.stepIndex].id] = null;
         triggerHapticFeedback("tap");
-        wizard.stepIndex += 1;
+        wizard.stepIndex = wizard.existingRun ? wizard.definitions.length : wizard.stepIndex + 1;
         renderWizard();
     }
 
     function previousStep() {
         const wizard = state.wizard;
+        if (wizard.existingRun) {
+            wizard.stepIndex = wizard.definitions.length;
+            renderWizard();
+            return;
+        }
         if (wizard.stepIndex === 0) {
             state.wizard = null;
             showPane("calendar");
@@ -567,6 +672,8 @@ export function initBwgTraining() {
                 overallTime: elements.overallInput.value,
                 selectedFaultIds,
                 faultDefinitions,
+                tagGroups: activeTagGroups(),
+                selectedTagIds: wizard.selectedTagIds,
                 legacyPenaltyMilliseconds: wizard.legacyPenaltyMilliseconds,
                 faultPoints: wizard.faultPoints,
                 notes: elements.runNotesInput.value,
@@ -627,8 +734,8 @@ export function initBwgTraining() {
             input.type = "text";
             input.maxLength = 55;
             input.value = definition.label;
-            input.placeholder = `Zwischenzeit ${index + 1}`;
-            input.setAttribute("aria-label", `Name der Zwischenzeit ${index + 1}`);
+            input.placeholder = "Zwischenzeit " + (index + 1);
+            input.setAttribute("aria-label", "Name der Zwischenzeit " + (index + 1));
             input.addEventListener("input", () => { definition.label = input.value; });
             const actions = createSettingsRowActions(index, draft.splitDefinitions.length,
                 (position, offset) => {
@@ -655,7 +762,7 @@ export function initBwgTraining() {
             name.maxLength = 55;
             name.value = fault.label;
             name.placeholder = "Fehlername";
-            name.setAttribute("aria-label", `Fehler ${index + 1}`);
+            name.setAttribute("aria-label", "Fehler " + (index + 1));
             name.addEventListener("input", () => { fault.label = name.value; });
 
             const penaltyWrap = document.createElement("div");
@@ -666,7 +773,7 @@ export function initBwgTraining() {
             penalty.inputMode = "decimal";
             penalty.value = fault.penaltyMilliseconds ? formatInputMilliseconds(fault.penaltyMilliseconds) : "";
             penalty.placeholder = "Sekunden";
-            penalty.setAttribute("aria-label", `Strafsekunden für ${fault.label || `Fehler ${index + 1}`}`);
+            penalty.setAttribute("aria-label", "Strafsekunden für " + (fault.label || ("Fehler " + (index + 1))));
             penalty.addEventListener("input", () => {
                 try { fault.penaltyMilliseconds = parseSecondsToMilliseconds(penalty.value); }
                 catch { fault.penaltyMilliseconds = null; }
@@ -681,12 +788,47 @@ export function initBwgTraining() {
             row.append(name, penaltyWrap, remove);
             elements.faultSettingsRows.appendChild(row);
         });
+
+        draft.tagGroups.forEach((group) => {
+            const container = elements.tagSettingsRows[group.id];
+            if (!container) return;
+            container.replaceChildren();
+            group.options.forEach((option, index) => {
+                const row = document.createElement("div");
+                row.className = "bwg-settings-row";
+                const input = document.createElement("input");
+                input.className = "bwg-settings-input";
+                input.type = "text";
+                input.maxLength = 55;
+                input.value = option.label;
+                input.placeholder = "Auswahl " + (index + 1);
+                input.setAttribute("aria-label", group.title + " · Option " + (index + 1));
+                input.addEventListener("input", () => { option.label = input.value; });
+                const actions = createSettingsRowActions(index, group.options.length,
+                    (position, offset) => {
+                        const target = position + offset;
+                        [group.options[position], group.options[target]] =
+                            [group.options[target], group.options[position]];
+                        renderSettings();
+                    },
+                    (position) => {
+                        group.options.splice(position, 1);
+                        renderSettings();
+                    });
+                row.append(input, actions);
+                container.appendChild(row);
+            });
+        });
     }
 
     function openSettings() {
         state.settingsDraft = {
             splitDefinitions: state.settings.splitDefinitions.map((item) => ({ ...item })),
-            faultDefinitions: state.settings.faultDefinitions.map((item) => ({ ...item }))
+            faultDefinitions: state.settings.faultDefinitions.map((item) => ({ ...item })),
+            tagGroups: state.settings.tagGroups.map((group) => ({
+                ...group,
+                options: group.options.map((option) => ({ ...option }))
+            }))
         };
         setFeedback(elements.settingsFeedback, "");
         renderSettings();
@@ -727,7 +869,33 @@ export function initBwgTraining() {
             setFeedback(elements.settingsFeedback, "Es können maximal 50 Fehler angelegt werden.", true);
             return;
         }
-        state.settings = { splitDefinitions: splits, faultDefinitions: faults };
+
+        let tagGroups;
+        try {
+            tagGroups = draft.tagGroups.map((group) => {
+                const options = group.options.map((option) => ({
+                    id: option.id || createId("tag"),
+                    label: option.label.trim()
+                }));
+                if (options.length > 50 || options.some((option) => !option.label)) {
+                    throw new Error(group.title + ": Jede Option benötigt einen Namen (maximal 50).");
+                }
+                const names = options.map((option) => option.label.toLocaleLowerCase("de-AT"));
+                if (new Set(names).size !== names.length) {
+                    throw new Error(group.title + ": Jede Option benötigt einen eindeutigen Namen.");
+                }
+                return { id: group.id, code: group.code, title: group.title, options };
+            });
+        } catch (error) {
+            setFeedback(elements.settingsFeedback, error.message, true);
+            return;
+        }
+        if (tagGroups.length !== 3) {
+            setFeedback(elements.settingsFeedback, "Die drei Tag-Gruppen konnten nicht korrekt gespeichert werden.", true);
+            return;
+        }
+
+        state.settings = { splitDefinitions: splits, faultDefinitions: faults, tagGroups };
         persist();
         state.settingsDraft = null;
         showPane("calendar");
@@ -782,6 +950,15 @@ export function initBwgTraining() {
         renderSettings();
         elements.faultSettingsRows.lastElementChild?.querySelector("input")?.focus();
     });
+    Object.entries(elements.addTagOptionBtns).forEach(([groupId, button]) => {
+        button.addEventListener("click", () => {
+            const group = state.settingsDraft.tagGroups.find((item) => item.id === groupId);
+            if (!group || group.options.length >= 50) return;
+            group.options.push({ id: createId("tag"), label: "" });
+            renderSettings();
+            elements.tagSettingsRows[groupId].lastElementChild?.querySelector("input")?.focus();
+        });
+    });
     elements.saveSettingsBtn.addEventListener("click", saveSettings);
 
     [
@@ -789,7 +966,8 @@ export function initBwgTraining() {
         elements.addRunBtn, elements.wizardCancelBtn, elements.wizardPrevBtn, elements.wizardSkipBtn,
         elements.wizardNextBtn, elements.summaryBackBtn, elements.saveRunBtn,
         elements.settingsCancelBtn, elements.settingsDiscardBtn, elements.addSplitBtn,
-        elements.addFaultBtn, elements.saveSettingsBtn
+        elements.addFaultBtn, elements.saveSettingsBtn,
+        ...Object.values(elements.addTagOptionBtns)
     ].forEach(addButtonHaptics);
 
     // Migrate old day-based data on the next save, preserving all saved runs.
@@ -801,7 +979,7 @@ export function initBwgTraining() {
 function localStorageNeedsMigration() {
     try {
         const raw = window.localStorage.getItem(STORAGE_KEY);
-        return !raw || JSON.parse(raw)?.version !== 2;
+        return !raw || JSON.parse(raw)?.version !== 3;
     } catch {
         return true;
     }

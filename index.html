@@ -400,6 +400,7 @@
                             <span id="bwgFaultCount" class="bwg-progress-pill">0 ausgewählt</span>
                         </div>
                         <div id="bwgFaultOptions" class="bwg-fault-options"></div>
+                        <div id="bwgTagGroups" class="bwg-tag-groups"></div>
                         <div class="bwg-penalty-total">
                             <span>Strafzeit gesamt</span>
                             <strong id="bwgPenaltyTotal">0,00 s</strong>
@@ -428,7 +429,7 @@
                         <h3 id="bwgSettingsHeading">Lauf konfigurieren</h3>
                     </div>
                 </div>
-                <p class="bwg-settings-intro">Lege fest, welche Zwischenzeiten bei jedem Lauf nacheinander abgefragt werden und welche Fehler mit Strafsekunden auswählbar sind. Änderungen gelten für neue und bearbeitete Läufe; gespeicherte Läufe behalten ihre bisherigen Bezeichnungen.</p>
+                <p class="bwg-settings-intro">Konfiguriere Zwischenzeiten, Fehler und die auswählbaren Angaben zu Saugern, Wertung und Mannschaft. Diese Auswahl steht dir beim Speichern jedes Laufs zur Verfügung.</p>
 
                 <div class="bwg-settings-section">
                     <div class="bwg-settings-title-row">
@@ -452,6 +453,27 @@
                     </div>
                     <div id="bwgFaultSettingsRows" class="bwg-settings-rows"></div>
                     <p class="bwg-field-hint">Beim Erfassen eines Laufs können mehrere Fehler ausgewählt werden. Die Strafsekunden werden automatisch addiert.</p>
+                </div>
+                <div class="bwg-settings-section">
+                    <div class="bwg-settings-title-row">
+                        <div><p class="bwg-step-label">03 · TAGS</p><h4>Verwendete Sauger</h4></div>
+                        <button id="bwgAddSuctionTagBtn" class="btn btn-secondary btn-compact" type="button">＋ Tag hinzufügen</button>
+                    </div>
+                    <div id="bwgSuctionTagRows" class="bwg-settings-rows"></div>
+                </div>
+                <div class="bwg-settings-section">
+                    <div class="bwg-settings-title-row">
+                        <div><p class="bwg-step-label">04 · TAGS</p><h4>Wertung</h4></div>
+                        <button id="bwgAddRatingTagBtn" class="btn btn-secondary btn-compact" type="button">＋ Tag hinzufügen</button>
+                    </div>
+                    <div id="bwgRatingTagRows" class="bwg-settings-rows"></div>
+                </div>
+                <div class="bwg-settings-section">
+                    <div class="bwg-settings-title-row">
+                        <div><p class="bwg-step-label">05 · TAGS</p><h4>Mannschaft</h4></div>
+                        <button id="bwgAddTeamTagBtn" class="btn btn-secondary btn-compact" type="button">＋ Tag hinzufügen</button>
+                    </div>
+                    <div id="bwgTeamTagRows" class="bwg-settings-rows"></div>
                 </div>
 
                 <p id="bwgSettingsFeedback" class="bwg-feedback" aria-live="polite"></p>

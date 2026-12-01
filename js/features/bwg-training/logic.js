@@ -8,6 +8,12 @@ export const DEFAULT_SPLIT_DEFINITIONS = Object.freeze([
     { id: "finish", label: "Ziel" }
 ]);
 
+export const DEFAULT_TAG_GROUPS = Object.freeze([
+    { id: "suction", code: "03", title: "Verwendete Sauger", options: [] },
+    { id: "rating", code: "04", title: "Wertung", options: [] },
+    { id: "team", code: "05", title: "Mannschaft", options: [] }
+]);
+
 export function parseSecondsToMilliseconds(value) {
     const raw = String(value ?? "").trim();
     if (!raw) return null;
@@ -23,7 +29,7 @@ export function parseSecondsToMilliseconds(value) {
 
 export function formatMilliseconds(milliseconds) {
     if (!Number.isSafeInteger(milliseconds) || milliseconds < 0) return "n.V.";
-    return `${(milliseconds / 1000).toFixed(2).replace(".", ",")} s`;
+    return (milliseconds / 1000).toFixed(2).replace(".", ",") + " s";
 }
 
 export function formatInputMilliseconds(milliseconds) {
@@ -39,8 +45,8 @@ export function isValidDateKey(value) {
 }
 
 export function createId(prefix = "item") {
-    if (globalThis.crypto?.randomUUID) return `${prefix}-${globalThis.crypto.randomUUID()}`;
-    return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    if (globalThis.crypto?.randomUUID) return prefix + "-" + globalThis.crypto.randomUUID();
+    return prefix + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
 }
 
 function normalizeSplitDefinitions(value) {
@@ -64,6 +70,23 @@ function normalizeFaultDefinitions(value) {
             label: item.label.trim(),
             penaltyMilliseconds: item.penaltyMilliseconds
         }));
+}
+
+function normalizeTagGroups(value) {
+    const savedGroups = new Map(
+        (Array.isArray(value) ? value : [])
+            .filter((group) => group && typeof group.id === "string")
+            .map((group) => [group.id, group])
+    );
+    return DEFAULT_TAG_GROUPS.map((defaultGroup) => {
+        const saved = savedGroups.get(defaultGroup.id);
+        const options = (Array.isArray(saved?.options) ? saved.options : [])
+            .filter((option) => option && typeof option.id === "string"
+                && typeof option.label === "string" && option.label.trim())
+            .slice(0, 50)
+            .map((option) => ({ id: option.id, label: option.label.trim() }));
+        return { ...defaultGroup, options };
+    });
 }
 
 function normalizeRunV2(run) {
@@ -91,6 +114,15 @@ function normalizeRunV2(run) {
                     ? fault.penaltyMilliseconds : 0
             }))
         : [];
+    const tags = Array.isArray(run.tags)
+        ? run.tags.filter((tag) => tag && typeof tag.groupId === "string" && typeof tag.optionId === "string")
+            .map((tag) => ({
+                groupId: tag.groupId,
+                groupLabel: typeof tag.groupLabel === "string" ? tag.groupLabel : tag.groupId,
+                optionId: tag.optionId,
+                label: typeof tag.label === "string" ? tag.label : tag.optionId
+            }))
+        : [];
     const faultPenaltyMilliseconds = faults.reduce((sum, fault) => sum + fault.penaltyMilliseconds, 0);
     const legacyPenaltyMilliseconds = Number.isSafeInteger(run.legacyPenaltyMilliseconds)
         && run.legacyPenaltyMilliseconds > 0 ? run.legacyPenaltyMilliseconds : 0;
@@ -102,6 +134,7 @@ function normalizeRunV2(run) {
         overallMilliseconds: run.overallMilliseconds,
         splits,
         faults,
+        tags,
         faultPenaltyMilliseconds,
         legacyPenaltyMilliseconds,
         penaltyMilliseconds,
@@ -157,6 +190,7 @@ function migrateLegacyData(source, settings) {
             overallMilliseconds: oldRun.overallMilliseconds,
             splits: oldSplits,
             faults: [],
+            tags: [],
             legacyPenaltyMilliseconds,
             faultPoints: oldRun.faultPoints,
             notes: oldRun.notes,
@@ -166,21 +200,22 @@ function migrateLegacyData(source, settings) {
         if (normalized) runs.push(normalized);
     }
 
-    return { version: 2, settings, runs };
+    return { version: 3, settings, runs };
 }
 
 export function normalizeTrainingData(raw) {
     const source = raw && typeof raw === "object" ? raw : {};
     const settings = {
         splitDefinitions: normalizeSplitDefinitions(source.settings?.splitDefinitions),
-        faultDefinitions: normalizeFaultDefinitions(source.settings?.faultDefinitions)
+        faultDefinitions: normalizeFaultDefinitions(source.settings?.faultDefinitions),
+        tagGroups: normalizeTagGroups(source.settings?.tagGroups)
     };
 
-    if (source.version !== 2) return migrateLegacyData(source, settings);
+    if (source.version !== 2 && source.version !== 3) return migrateLegacyData(source, settings);
     const runs = (Array.isArray(source.runs) ? source.runs : [])
         .map(normalizeRunV2)
         .filter(Boolean);
-    return { version: 2, settings, runs };
+    return { version: 3, settings, runs };
 }
 
 export function buildRun({
@@ -191,6 +226,8 @@ export function buildRun({
     overallTime,
     selectedFaultIds = [],
     faultDefinitions = [],
+    tagGroups = DEFAULT_TAG_GROUPS,
+    selectedTagIds = {},
     legacyPenaltyMilliseconds = 0,
     faultPoints = 0,
     notes = "",
@@ -209,10 +246,10 @@ export function buildRun({
             : Number.isSafeInteger(rawValue) ? rawValue : parseSecondsToMilliseconds(rawValue);
 
         if (runningMilliseconds !== null && (!Number.isSafeInteger(runningMilliseconds) || runningMilliseconds < 0)) {
-            throw new Error(`${definition.label}: Ungültige Zeit.`);
+            throw new Error(definition.label + ": Ungültige Zeit.");
         }
         if (runningMilliseconds !== null && previousMeasured !== null && runningMilliseconds < previousMeasured) {
-            throw new Error(`${definition.label}: Die laufende Zeit darf nicht kleiner als die vorherige Messung sein.`);
+            throw new Error(definition.label + ": Die laufende Zeit darf nicht kleiner als die vorherige Messung sein.");
         }
         const intervalMilliseconds = runningMilliseconds === null
             ? null
@@ -236,14 +273,28 @@ export function buildRun({
         throw new Error("Die Gesamtzeit darf nicht kleiner als die letzte Zwischenzeit sein.");
     }
 
-    const selected = new Set(selectedFaultIds);
+    const selectedFaults = new Set(selectedFaultIds);
     const faults = faultDefinitions
-        .filter((fault) => selected.has(fault.id))
+        .filter((fault) => selectedFaults.has(fault.id))
         .map((fault) => ({
             id: fault.id,
             label: fault.label,
             penaltyMilliseconds: fault.penaltyMilliseconds
         }));
+    const selectedTags = [];
+    const selectedByGroup = selectedTagIds && typeof selectedTagIds === "object" ? selectedTagIds : {};
+    tagGroups.forEach((group) => {
+        const selectedOptions = new Set(Array.isArray(selectedByGroup[group.id]) ? selectedByGroup[group.id] : []);
+        group.options
+            .filter((option) => selectedOptions.has(option.id))
+            .forEach((option) => selectedTags.push({
+                groupId: group.id,
+                groupLabel: group.title,
+                optionId: option.id,
+                label: option.label
+            }));
+    });
+
     const faultPenaltyMilliseconds = faults.reduce((sum, fault) => sum + fault.penaltyMilliseconds, 0);
     const safeLegacyPenalty = Number.isSafeInteger(legacyPenaltyMilliseconds) && legacyPenaltyMilliseconds > 0
         ? legacyPenaltyMilliseconds : 0;
@@ -257,6 +308,7 @@ export function buildRun({
         overallMilliseconds,
         splits,
         faults,
+        tags: selectedTags,
         faultPenaltyMilliseconds,
         legacyPenaltyMilliseconds: safeLegacyPenalty,
         penaltyMilliseconds,
