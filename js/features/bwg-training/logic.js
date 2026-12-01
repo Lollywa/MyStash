@@ -17,12 +17,12 @@ export const DEFAULT_TEAM_POSITIONS = Object.freeze([
     { id: "gkd", label: "GKD" },
     { id: "me", label: "ME" },
     { id: "ma", label: "MA" },
-    { id: "01-atf", label: "01(ATF)" },
-    { id: "02-atm", label: "02(ATM)" },
-    { id: "03-wtf", label: "03(WTF)" },
-    { id: "04-wtm", label: "04(WTM)" },
-    { id: "05-stf", label: "05(STF)" },
-    { id: "06-stm", label: "06(STM)" }
+    { id: "01-atf", label: "ATF" },
+    { id: "02-atm", label: "ATM" },
+    { id: "03-wtf", label: "WTF" },
+    { id: "04-wtm", label: "WTM" },
+    { id: "05-stf", label: "STF" },
+    { id: "06-stm", label: "STM" }
 ]);
 
 export function parseSecondsToMilliseconds(value) {
@@ -226,7 +226,8 @@ function normalizeRun(run, teamTagIdMap = null) {
                     ? teamTagIdMap.get(tag.optionId) : tag.optionId,
                 label: typeof tag.label === "string" ? tag.label : tag.optionId,
                 positionId: typeof tag.positionId === "string" ? tag.positionId : null,
-                positionLabel: typeof tag.positionLabel === "string" ? tag.positionLabel : null
+                positionLabel: DEFAULT_TEAM_POSITIONS.find((position) => position.id === tag.positionId)?.label
+                    || (typeof tag.positionLabel === "string" ? tag.positionLabel : null)
             }))
         : [];
     const faultPenaltyMilliseconds = faults.reduce((sum, fault) => sum + fault.penaltyMilliseconds, 0);
@@ -412,19 +413,23 @@ export function buildRun({
     });
 
     teamPositions.forEach((position) => {
-        const selectedOptions = new Set(Array.isArray(selectedByGroup["team:" + position.id])
-            ? selectedByGroup["team:" + position.id] : []);
+        const selectedIds = Array.from(new Set(Array.isArray(selectedByGroup["team:" + position.id])
+            ? selectedByGroup["team:" + position.id] : []));
+        if (selectedIds.length > 1) {
+            throw new Error(position.label + ": Es darf pro Position nur ein Tag ausgewählt werden.");
+        }
+        const selectedId = selectedIds[0];
+        if (!selectedId) return;
         const assignedTagIds = new Set(Array.isArray(position.tagIds) ? position.tagIds : []);
-        teamTags
-            .filter((tag) => assignedTagIds.has(tag.id) && selectedOptions.has(tag.id))
-            .forEach((tag) => selectedTags.push({
-                groupId: "team",
-                groupLabel: "Mannschaft",
-                optionId: tag.id,
-                label: tag.label,
-                positionId: position.id,
-                positionLabel: position.label
-            }));
+        const tag = teamTags.find((item) => item.id === selectedId && assignedTagIds.has(item.id));
+        if (tag) selectedTags.push({
+            groupId: "team",
+            groupLabel: "Mannschaft",
+            optionId: tag.id,
+            label: tag.label,
+            positionId: position.id,
+            positionLabel: position.label
+        });
     });
 
     const preservedLegacyTeamTags = (Array.isArray(legacyTeamTags) ? legacyTeamTags : [])
@@ -464,4 +469,93 @@ export function sortRunsForDate(runs, date) {
         .filter((run) => run.date === date)
         .slice()
         .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+}
+
+
+/** Returns whether a run contains a recorded fault or legacy penalty. */
+export function runHasErrors(run) {
+    return Boolean(
+        (Array.isArray(run?.faults) && run.faults.length)
+        || (Number(run?.penaltyMilliseconds) > 0)
+        || (Number(run?.legacyPenaltyMilliseconds) > 0)
+        || (Number(run?.faultPoints) > 0)
+    );
+}
+
+/** Gets a comparable time for the selected leaderboard metric. */
+export function getLeaderboardMetric(run, metric = "overall") {
+    if (metric === "overall") {
+        const value = Number.isSafeInteger(run?.resultMilliseconds)
+            ? run.resultMilliseconds
+            : run?.overallMilliseconds;
+        return Number.isSafeInteger(value) && value >= 0 ? value : null;
+    }
+
+    const separator = metric.indexOf(":");
+    if (separator < 0) return null;
+    const type = metric.slice(0, separator);
+    const splitId = metric.slice(separator + 1);
+    const split = (Array.isArray(run?.splits) ? run.splits : []).find((item) => item.id === splitId);
+    if (!split) return null;
+
+    const value = type === "split-running"
+        ? split.runningMilliseconds
+        : type === "split-interval"
+            ? split.intervalMilliseconds
+            : null;
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+function dateKeyOffset(dateKey, offsetDays) {
+    const [year, month, day] = dateKey.split("-").map(Number);
+    const date = new Date(year, month - 1, day, 12);
+    date.setDate(date.getDate() + offsetDays);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * Filters and ranks runs for the leaderboard.
+ * Selected tags within one category are combined with OR; different categories use AND.
+ */
+export function rankTrainingRuns(runs, filters = {}, today = new Date()) {
+    const todayKey = typeof today === "string"
+        ? today
+        : `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const period = filters.period || "all";
+    const startDate = period === "today"
+        ? todayKey
+        : period === "last7"
+            ? dateKeyOffset(todayKey, -6)
+            : period === "last30"
+                ? dateKeyOffset(todayKey, -29)
+                : null;
+    const metric = filters.metric || "overall";
+    const ratingIds = new Set(Array.isArray(filters.ratingIds) ? filters.ratingIds : []);
+    const suctionIds = new Set(Array.isArray(filters.suctionIds) ? filters.suctionIds : []);
+    const teamTagKeys = new Set(Array.isArray(filters.teamTagKeys) ? filters.teamTagKeys : []);
+
+    return (Array.isArray(runs) ? runs : [])
+        .filter((run) => {
+            if (startDate && (run.date < startDate || run.date > todayKey)) return false;
+            if (filters.includeErrors !== true && runHasErrors(run)) return false;
+
+            if (ratingIds.size && !(run.tags || []).some((tag) => tag.groupId === "rating" && ratingIds.has(tag.optionId))) {
+                return false;
+            }
+            if (suctionIds.size && !(run.tags || []).some((tag) => tag.groupId === "suction" && suctionIds.has(tag.optionId))) {
+                return false;
+            }
+            if (teamTagKeys.size && !(run.tags || []).some((tag) =>
+                tag.groupId === "team" && tag.positionId
+                && teamTagKeys.has(tag.positionId + "::" + tag.optionId))) {
+                return false;
+            }
+            return true;
+        })
+        .map((run) => ({ run, metricMilliseconds: getLeaderboardMetric(run, metric) }))
+        .filter((item) => Number.isSafeInteger(item.metricMilliseconds) && item.metricMilliseconds >= 0)
+        .sort((a, b) => a.metricMilliseconds - b.metricMilliseconds
+            || b.run.date.localeCompare(a.run.date)
+            || (Number(b.run.createdAt) || 0) - (Number(a.run.createdAt) || 0)
+            || a.run.id.localeCompare(b.run.id));
 }
