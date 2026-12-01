@@ -306,8 +306,17 @@
                 </div>
                 <div class="bwg-heading-actions">
                     <span id="bwgCloudBadge" class="local-pill"><span></span> CLOUD · NICHT VERBUNDEN</span>
-                    <button id="bwgOpenLeaderboardBtn" class="btn btn-secondary" type="button">Bestenliste</button>
-                    <button id="bwgOpenSettingsBtn" class="btn btn-secondary" type="button">Einstellungen</button>
+                    <div class="bwg-heading-action-buttons">
+                        <button id="bwgOpenLeaderboardBtn" class="btn btn-secondary bwg-feature-action" type="button">
+                            <span aria-hidden="true">↗</span> Bestenliste
+                        </button>
+                        <button id="bwgOpenStatisticsBtn" class="btn btn-secondary bwg-feature-action" type="button">
+                            <span aria-hidden="true">▥</span> Statistik
+                        </button>
+                        <button id="bwgOpenSettingsBtn" class="btn btn-secondary bwg-feature-action" type="button">
+                            <span aria-hidden="true">⚙</span> Einstellungen
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -441,6 +450,109 @@
                     <span id="bwgLeaderboardResultCount" class="bwg-run-count">0 Läufe</span>
                 </div>
                 <div id="bwgLeaderboardResults" class="bwg-leaderboard-results" aria-live="polite"></div>
+            </section>
+
+
+            <section id="bwgStatisticsPane" class="bwg-panel bwg-statistics-pane hidden" aria-labelledby="bwgStatisticsHeading">
+                <div class="bwg-panel-topline">
+                    <button id="bwgStatisticsBackBtn" class="bwg-text-action" type="button">← Kalender</button>
+                    <span class="bwg-step-label">FEATURE 04 · STATISTIK</span>
+                </div>
+                <div class="bwg-section-heading">
+                    <div>
+                        <p class="bwg-step-label">GRUPPENENTWICKLUNG</p>
+                        <h3 id="bwgStatisticsHeading">Trainingsstatistik</h3>
+                    </div>
+                    <button id="bwgResetStatisticsFiltersBtn" class="btn btn-secondary btn-compact" type="button">Filter zurücksetzen</button>
+                </div>
+
+                <section class="bwg-leaderboard-filter-panel" aria-label="Statistikfilter">
+                    <div class="bwg-leaderboard-filter-grid">
+                        <div class="bwg-leaderboard-field">
+                            <label for="bwgStatisticsPeriod">Zeitraum</label>
+                            <select id="bwgStatisticsPeriod" class="bwg-settings-input">
+                                <option value="today">Heute</option>
+                                <option value="last7">Letzte 7 Tage</option>
+                                <option value="last30">Letzte 30 Tage</option>
+                                <option value="all" selected>Gesamt</option>
+                            </select>
+                        </div>
+                        <div class="bwg-leaderboard-field">
+                            <label for="bwgStatisticsErrorMode">Fehler berücksichtigen</label>
+                            <select id="bwgStatisticsErrorMode" class="bwg-settings-input">
+                                <option value="all">Alle Läufe</option>
+                                <option value="clean">Nur fehlerfreie Läufe</option>
+                                <option value="errors">Nur Läufe mit Fehlern</option>
+                            </select>
+                        </div>
+                        <div class="bwg-leaderboard-field">
+                            <label>Wertung</label>
+                            <div id="bwgStatisticsRatingTags"></div>
+                        </div>
+                        <div class="bwg-leaderboard-field">
+                            <label>Verwendete Sauger</label>
+                            <div id="bwgStatisticsSuctionTags"></div>
+                        </div>
+                        <div class="bwg-leaderboard-field">
+                            <label>Mannschaft</label>
+                            <div id="bwgStatisticsTeamTags"></div>
+                        </div>
+                    </div>
+                    <p class="bwg-field-hint">Mehrere Tags derselben Kategorie werden als „einer davon“ gewertet. Filter aus unterschiedlichen Kategorien müssen gemeinsam zutreffen.</p>
+                </section>
+
+                <section class="bwg-statistics-section" aria-labelledby="bwgStatisticsOverviewTitle">
+                    <div class="bwg-statistics-section-heading">
+                        <div>
+                            <p class="bwg-step-label">KENNZAHLEN</p>
+                            <h4 id="bwgStatisticsOverviewTitle">Gesamtübersicht</h4>
+                        </div>
+                    </div>
+                    <div id="bwgStatisticsCards" class="bwg-statistics-cards" aria-live="polite"></div>
+                </section>
+
+                <section class="bwg-statistics-section" aria-labelledby="bwgStatisticsSplitsTitle">
+                    <div class="bwg-statistics-section-heading">
+                        <div>
+                            <p class="bwg-step-label">ZEITEN</p>
+                            <h4 id="bwgStatisticsSplitsTitle">Durchschnitt pro Zwischenzeit</h4>
+                        </div>
+                    </div>
+                    <div id="bwgStatisticsSplits" aria-live="polite"></div>
+                </section>
+
+                <section class="bwg-statistics-section" aria-labelledby="bwgStatisticsTrendTitle">
+                    <div class="bwg-statistics-section-heading">
+                        <div>
+                            <p class="bwg-step-label">VERLAUF</p>
+                            <h4 id="bwgStatisticsTrendTitle">Entwicklung der Gruppe</h4>
+                        </div>
+                    </div>
+                    <div id="bwgStatisticsTrend" class="bwg-statistics-trend" aria-live="polite"></div>
+                </section>
+
+                <div class="bwg-statistics-detail-grid">
+                    <section class="bwg-statistics-section" aria-labelledby="bwgStatisticsFaultsTitle">
+                        <p class="bwg-step-label">FEHLERANALYSE</p>
+                        <h4 id="bwgStatisticsFaultsTitle">Häufigste Fehler</h4>
+                        <div id="bwgStatisticsFaults" class="bwg-statistics-list" aria-live="polite"></div>
+                    </section>
+                    <section class="bwg-statistics-section" aria-labelledby="bwgStatisticsSuctionTitle">
+                        <p class="bwg-step-label">AUSRÜSTUNG</p>
+                        <h4 id="bwgStatisticsSuctionTitle">Verwendete Sauger</h4>
+                        <div id="bwgStatisticsSuctionUsage" class="bwg-statistics-list" aria-live="polite"></div>
+                    </section>
+                    <section class="bwg-statistics-section" aria-labelledby="bwgStatisticsRatingsTitle">
+                        <p class="bwg-step-label">WERTUNG</p>
+                        <h4 id="bwgStatisticsRatingsTitle">Ergebnisse nach Wertung</h4>
+                        <div id="bwgStatisticsRatings" class="bwg-statistics-list" aria-live="polite"></div>
+                    </section>
+                    <section class="bwg-statistics-section" aria-labelledby="bwgStatisticsTeamTitle">
+                        <p class="bwg-step-label">MANNSCHAFT</p>
+                        <h4 id="bwgStatisticsTeamTitle">Mannschafts-Tags</h4>
+                        <div id="bwgStatisticsTeamUsage" class="bwg-statistics-list" aria-live="polite"></div>
+                    </section>
+                </div>
             </section>
 
             <section id="bwgWizardPane" class="bwg-panel bwg-wizard-pane hidden" aria-labelledby="bwgWizardHeading">
