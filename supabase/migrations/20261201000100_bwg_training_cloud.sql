@@ -28,6 +28,7 @@ revoke all on table public.bwg_training_settings from anon, authenticated;
 revoke all on table public.bwg_training_runs from anon, authenticated;
 grant select, insert, update, delete on table public.bwg_training_settings to authenticated;
 grant select, insert, update, delete on table public.bwg_training_runs to authenticated;
+grant usage on schema public to authenticated;
 
 drop policy if exists "bwg_settings_select_own" on public.bwg_training_settings;
 create policy "bwg_settings_select_own" on public.bwg_training_settings

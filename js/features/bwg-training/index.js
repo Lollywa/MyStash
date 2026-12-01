@@ -580,29 +580,6 @@ export function initBwgTraining() {
         updatePenaltyTotal();
     }
 
-    function activeTagGroups() {
-        const groups = state.settings.tagGroups.map((group) => ({
-            ...group,
-            options: group.options.map((option) => ({ ...option }))
-        }));
-        (state.wizard?.existingRun?.tags || []).forEach((oldTag) => {
-            let group = groups.find((item) => item.id === oldTag.groupId);
-            if (!group) {
-                group = {
-                    id: oldTag.groupId,
-                    code: "",
-                    title: oldTag.groupLabel || oldTag.groupId,
-                    options: []
-                };
-                groups.push(group);
-            }
-            if (!group.options.some((option) => option.id === oldTag.optionId)) {
-                group.options.push({ id: oldTag.optionId, label: oldTag.label });
-            }
-        });
-        return groups;
-    }
-
     function activeTeamPositions() {
         const positions = state.settings.teamPositions.map((position) => ({
             ...position,
