@@ -337,6 +337,7 @@ export function initBwgTraining() {
         elements.wizardPane.classList.toggle("hidden", pane !== "wizard");
         elements.settingsPane.classList.toggle("hidden", pane !== "settings");
         elements.leaderboardPane.classList.toggle("hidden", pane !== "leaderboard");
+        elements.openLeaderboardBtn.disabled = pane !== "calendar";
         if (pane === "locked") {
             elements.calendarPane.classList.add("hidden");
             elements.wizardPane.classList.add("hidden");
@@ -819,6 +820,12 @@ export function initBwgTraining() {
             subtitle.textContent = metricLabel;
             heading.append(title, subtitle);
             details.appendChild(heading);
+            if (filters.metric !== "overall") {
+                const totalTime = document.createElement("small");
+                totalTime.className = "bwg-leaderboard-total";
+                totalTime.textContent = "Gesamtzeit inkl. Strafzeit: " + formatMilliseconds(run.resultMilliseconds);
+                details.appendChild(totalTime);
+            }
 
             const chips = document.createElement("div");
             chips.className = "bwg-leaderboard-chips";
@@ -959,6 +966,7 @@ export function initBwgTraining() {
                 placeholder: "Ein Tag auswählen",
                 onChange: (selected) => { wizard.selectedTagIds[selectionKey] = selected ? [selected] : []; }
             });
+            dropdown.setAttribute("aria-label", position.label + " · Mannschafts-Tag");
             section.append(heading, dropdown);
             elements.tagGroups.appendChild(section);
         });
