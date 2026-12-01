@@ -195,19 +195,35 @@ export function initBwgTraining() {
     function mergeSettings(remoteSettings, localSettings) {
         const primary = remoteSettings || localSettings;
         const mergeOptions = (a, b) => mergeById(a || [], b || []);
+        const mergeLegacyTagGroups = (group) => {
+            const localGroup = localSettings.tagGroups.find((item) => item.id === group.id);
+            return { ...group, options: mergeOptions(group.options, localGroup?.options || []) };
+        };
+        const mergedTeamTags = mergeOptions(
+            remoteSettings?.teamTags || primary.teamTags || [],
+            localSettings.teamTags || []
+        );
+        const availableTeamTagIds = new Set(mergedTeamTags.map((tag) => tag.id));
+
         return {
             splitDefinitions: mergeOptions(primary.splitDefinitions, localSettings.splitDefinitions),
             faultDefinitions: mergeOptions(primary.faultDefinitions, localSettings.faultDefinitions),
-            tagGroups: primary.tagGroups.map((group) => {
-                const localGroup = localSettings.tagGroups.find((item) => item.id === group.id);
-                return { ...group, options: mergeOptions(group.options, localGroup?.options || []) };
-            }),
+            tagGroups: (primary.tagGroups || []).map(mergeLegacyTagGroups),
+            teamTags: mergedTeamTags,
             teamPositions: DEFAULT_TEAM_POSITIONS.map((position) => {
-                const remotePosition = primary.teamPositions?.find((item) => item.id === position.id);
+                const remotePosition = remoteSettings?.teamPositions?.find((item) => item.id === position.id)
+                    || primary.teamPositions?.find((item) => item.id === position.id);
                 const localPosition = localSettings.teamPositions?.find((item) => item.id === position.id);
+                const remoteTagIds = Array.isArray(remotePosition?.tagIds)
+                    ? remotePosition.tagIds
+                    : (remotePosition?.options || []).map((tag) => tag.id);
+                const localTagIds = Array.isArray(localPosition?.tagIds)
+                    ? localPosition.tagIds
+                    : (localPosition?.options || []).map((tag) => tag.id);
                 return {
                     ...position,
-                    options: mergeOptions(remotePosition?.options || [], localPosition?.options || [])
+                    tagIds: Array.from(new Set([...remoteTagIds, ...localTagIds]))
+                        .filter((id) => availableTeamTagIds.has(id))
                 };
             })
         };
