@@ -188,3 +188,30 @@
 @media (max-width: 560px) {
     .bwg-tag-options { grid-template-columns: 1fr; }
 }
+
+
+/* Cloud sign-in and fixed team-position tag presets */
+.bwg-database-panel { margin: 0 0 14px; padding: 16px 19px; }
+.bwg-database-panel h3 { margin: 0 0 5px; font-size: .95rem; font-weight: 780; }
+.bwg-database-panel p { color: var(--color-text-secondary); font-size: .7rem; line-height: 1.5; }
+.bwg-database-panel code { color: var(--color-accent-primary); font-size: .68rem; }
+.bwg-cloud-login { display: grid; grid-template-columns: minmax(0,1fr) minmax(180px,.8fr) auto; align-items: end; gap: 12px; }
+.bwg-cloud-login h3 { margin: 0 0 4px; }
+.bwg-cloud-login .bwg-cloud-description { margin: 0; }
+.bwg-cloud-login input { min-height: 42px; }
+.bwg-cloud-signed-in { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bwg-cloud-signed-in strong { color: var(--color-text-primary); font-size: .78rem; }
+.bwg-database-panel .bwg-feedback { margin-bottom: 0; }
+.bwg-team-position-settings-list { display: grid; gap: 12px; }
+.bwg-team-position-settings { padding: 13px; border: 1px solid var(--color-border-subtle); border-radius: 12px; background: rgba(40,44,55,.24); }
+.bwg-team-position-settings .bwg-settings-title-row { margin-bottom: 9px; }
+.bwg-team-position-settings h4 { margin: 0; color: var(--color-text-primary); font-size: .78rem; font-weight: 800; }
+.bwg-team-position { padding-top: 9px; border-top: 1px solid var(--color-border-subtle); }
+.bwg-team-position:first-child { padding-top: 0; border-top: 0; }
+.bwg-team-position h4 { color: var(--color-accent-primary); }
+.bwg-tag-group h4 { margin-bottom: 8px; }
+@media (max-width: 650px) {
+    .bwg-cloud-login { grid-template-columns: 1fr; align-items: stretch; }
+    .bwg-cloud-login .btn { width: 100%; }
+    .bwg-database-panel { padding: 14px; }
+}

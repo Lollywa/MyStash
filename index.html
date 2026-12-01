@@ -305,12 +305,38 @@
                     <h2 id="bwgHeading">Bewerbsgruppen Training</h2>
                 </div>
                 <div class="bwg-heading-actions">
-                    <span class="local-pill"><span></span> LOKAL · GESPEICHERT</span>
+                    <span id="bwgCloudBadge" class="local-pill"><span></span> CLOUD · NICHT VERBUNDEN</span>
                     <button id="bwgOpenSettingsBtn" class="btn btn-secondary" type="button">Einstellungen</button>
                 </div>
             </div>
 
-            <div id="bwgCalendarPane" class="bwg-layout">
+            <section id="bwgDatabasePanel" class="bwg-panel bwg-database-panel" aria-live="polite">
+                <div id="bwgCloudSetupNotice" class="hidden">
+                    <p class="bwg-step-label">CLOUD-SPEICHER</p>
+                    <h3>Datenbankverbindung fehlt</h3>
+                    <p>Trage die Supabase-Projekt-URL und den Publishable Key in <code>js/core/cloud-config.js</code> ein und richte das SQL-Schema ein. Danach kannst du dich hier mit deiner E-Mail anmelden.</p>
+                </div>
+                <form id="bwgCloudLoginForm" class="bwg-cloud-login hidden">
+                    <div>
+                        <p class="bwg-step-label">CLOUD-SPEICHER</p>
+                        <h3>Mit deiner Trainingsdatenbank verbinden</h3>
+                        <p class="bwg-cloud-description">Auf allen Geräten dieselbe E-Mail-Adresse verwenden.</p>
+                    </div>
+                    <label class="bwg-sr-only" for="bwgCloudEmailInput">E-Mail-Adresse</label>
+                    <input id="bwgCloudEmailInput" class="bwg-settings-input" type="email" autocomplete="email" placeholder="E-Mail-Adresse" required />
+                    <button class="btn btn-primary" type="submit">Anmeldelink senden</button>
+                </form>
+                <div id="bwgCloudSignedIn" class="bwg-cloud-signed-in hidden">
+                    <div>
+                        <p class="bwg-step-label">CLOUD-SPEICHER</p>
+                        <strong id="bwgCloudUserEmail"></strong>
+                    </div>
+                    <button id="bwgCloudSignOutBtn" class="btn btn-secondary btn-compact" type="button">Abmelden</button>
+                </div>
+                <p id="bwgCloudStatus" class="bwg-feedback" aria-live="polite">Verbindung wird vorbereitet …</p>
+            </section>
+
+            <div id="bwgCalendarPane" class="bwg-layout hidden">
                 <section class="bwg-panel bwg-calendar-panel" aria-labelledby="bwgCalendarTitle">
                     <div class="bwg-section-heading">
                         <div>
@@ -470,10 +496,10 @@
                 </div>
                 <div class="bwg-settings-section">
                     <div class="bwg-settings-title-row">
-                        <div><p class="bwg-step-label">05 · TAGS</p><h4>Mannschaft</h4></div>
-                        <button id="bwgAddTeamTagBtn" class="btn btn-secondary btn-compact" type="button">＋ Tag hinzufügen</button>
+                        <div><p class="bwg-step-label">05 · MANNSCHAFT</p><h4>Feste Positionen</h4></div>
                     </div>
-                    <div id="bwgTeamTagRows" class="bwg-settings-rows"></div>
+                    <p class="bwg-field-hint">Für jede Position kannst du eigene Tags hinterlegen. Beim Speichern eines Laufs kannst du diese Positionen unabhängig auswählen.</p>
+                    <div id="bwgTeamPositionSettingsRows" class="bwg-team-position-settings-list"></div>
                 </div>
 
                 <p id="bwgSettingsFeedback" class="bwg-feedback" aria-live="polite"></p>

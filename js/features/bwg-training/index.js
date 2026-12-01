@@ -1,6 +1,16 @@
 import { addButtonHaptics, triggerHapticFeedback } from "../../core/haptics.js";
 import {
+    createBwgCloudClient,
+    isSupabaseConfigured,
+    loadBwgCloudData,
+    saveBwgCloudData,
+    deleteBwgCloudRun,
+    sendBwgMagicLink,
+    signOutBwgCloud
+} from "../../core/bwg-cloud.js";
+import {
     STORAGE_KEY,
+    DEFAULT_TEAM_POSITIONS,
     buildRun,
     createId,
     formatInputMilliseconds,
@@ -51,6 +61,15 @@ export function initBwgTraining() {
     const get = (id) => document.getElementById(id);
     const elements = {
         view: get("bwgTrainingView"),
+        databasePanel: get("bwgDatabasePanel"),
+        cloudSetupNotice: get("bwgCloudSetupNotice"),
+        cloudLoginForm: get("bwgCloudLoginForm"),
+        cloudEmailInput: get("bwgCloudEmailInput"),
+        cloudSignedIn: get("bwgCloudSignedIn"),
+        cloudUserEmail: get("bwgCloudUserEmail"),
+        cloudSignOutBtn: get("bwgCloudSignOutBtn"),
+        cloudStatus: get("bwgCloudStatus"),
+        cloudBadge: get("bwgCloudBadge"),
         storageFeedback: get("bwgStorageFeedback"),
         calendarPane: get("bwgCalendarPane"),
         wizardPane: get("bwgWizardPane"),
@@ -99,13 +118,12 @@ export function initBwgTraining() {
         tagGroups: get("bwgTagGroups"),
         tagSettingsRows: {
             suction: get("bwgSuctionTagRows"),
-            rating: get("bwgRatingTagRows"),
-            team: get("bwgTeamTagRows")
+            rating: get("bwgRatingTagRows")
         },
+        teamPositionSettingsRows: get("bwgTeamPositionSettingsRows"),
         addTagOptionBtns: {
             suction: get("bwgAddSuctionTagBtn"),
-            rating: get("bwgAddRatingTagBtn"),
-            team: get("bwgAddTeamTagBtn")
+            rating: get("bwgAddRatingTagBtn")
         },
         settingsFeedback: get("bwgSettingsFeedback"),
         saveSettingsBtn: get("bwgSaveSettingsBtn")
@@ -120,6 +138,10 @@ export function initBwgTraining() {
     const state = {
         settings: restored.settings,
         runs: restored.runs,
+        cloudClient: null,
+        cloudUser: null,
+        cloudReady: false,
+        syncQueue: Promise.resolve(),
         selectedDate: localDateKey(),
         viewYear: new Date().getFullYear(),
         viewMonth: new Date().getMonth(),
@@ -128,27 +150,135 @@ export function initBwgTraining() {
         settingsDraft: null
     };
 
-    function persist() {
-        try {
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
-                version: 3,
-                settings: state.settings,
-                runs: state.runs
-            }));
-            if (elements.storageFeedback) setFeedback(elements.storageFeedback, "");
-            return true;
-        } catch (error) {
-            console.error("Bewerbsgruppen-Training konnte nicht gespeichert werden:", error);
-            if (elements.storageFeedback) setFeedback(elements.storageFeedback, "Speichern im Browser-Speicher nicht möglich.", true);
-            return false;
-        }
+    function setCloudStatus(message, isError = false) {
+        if (elements.cloudStatus) setFeedback(elements.cloudStatus, message, isError);
     }
 
+    function persist() {
+        if (!state.cloudReady || !state.cloudClient || !state.cloudUser) {
+            setCloudStatus("Keine aktive Cloud-Verbindung. Bitte erneut anmelden.", true);
+            return Promise.resolve(false);
+        }
+        const snapshot = JSON.parse(JSON.stringify({
+            settings: state.settings,
+            runs: state.runs
+        }));
+        const client = state.cloudClient;
+        const userId = state.cloudUser.id;
+        setCloudStatus("Synchronisiere mit der Cloud …");
+        state.syncQueue = state.syncQueue.catch(() => {}).then(async () => {
+            await saveBwgCloudData(client, userId, snapshot);
+            setCloudStatus("Alle Änderungen in der Cloud gespeichert.");
+            return true;
+        }).catch((error) => {
+            console.error("Bewerbsgruppen-Training: Cloud-Speicherung fehlgeschlagen:", error);
+            setCloudStatus("Cloud-Speicherung fehlgeschlagen. Bitte Verbindung prüfen und erneut versuchen. Nicht neu laden, bevor die Änderung gespeichert ist.", true);
+            return false;
+        });
+        return state.syncQueue;
+    }
+
+    function mergeById(remoteItems, localItems) {
+        const merged = new Map();
+        (remoteItems || []).forEach((item) => merged.set(item.id, item));
+        (localItems || []).forEach((item) => {
+            const current = merged.get(item.id);
+            if (!current || (Number(item.updatedAt) || 0) > (Number(current.updatedAt) || 0)) {
+                merged.set(item.id, item);
+            }
+        });
+        return Array.from(merged.values());
+    }
+
+    function mergeSettings(remoteSettings, localSettings) {
+        const primary = remoteSettings || localSettings;
+        const mergeOptions = (a, b) => mergeById(a || [], b || []);
+        return {
+            splitDefinitions: mergeOptions(primary.splitDefinitions, localSettings.splitDefinitions),
+            faultDefinitions: mergeOptions(primary.faultDefinitions, localSettings.faultDefinitions),
+            tagGroups: primary.tagGroups.map((group) => {
+                const localGroup = localSettings.tagGroups.find((item) => item.id === group.id);
+                return { ...group, options: mergeOptions(group.options, localGroup?.options || []) };
+            }),
+            teamPositions: DEFAULT_TEAM_POSITIONS.map((position) => {
+                const remotePosition = primary.teamPositions?.find((item) => item.id === position.id);
+                const localPosition = localSettings.teamPositions?.find((item) => item.id === position.id);
+                return {
+                    ...position,
+                    options: mergeOptions(remotePosition?.options || [], localPosition?.options || [])
+                };
+            })
+        };
+    }
+
+    async function applyCloudSession(session) {
+        if (!session) {
+            state.cloudReady = false;
+            state.cloudUser = null;
+            elements.cloudSignedIn.classList.add("hidden");
+            elements.cloudLoginForm.classList.toggle("hidden", !isSupabaseConfigured());
+            if (!isSupabaseConfigured()) elements.cloudSetupNotice.classList.remove("hidden");
+            if (elements.cloudBadge) elements.cloudBadge.textContent = "CLOUD · NICHT VERBUNDEN";
+            setCloudStatus(isSupabaseConfigured() ? "Bitte mit deiner E-Mail-Adresse anmelden." : "Die Supabase-Verbindung ist noch nicht konfiguriert.");
+            showPane("locked");
+            return;
+        }
+
+        if (state.cloudReady && state.cloudUser?.id === session.user.id) return;
+        state.cloudReady = false;
+        setCloudStatus("Lade Trainingsdaten aus der Cloud …");
+        try {
+            const remote = await loadBwgCloudData(state.cloudClient, session.user.id);
+            const localRaw = window.localStorage.getItem(STORAGE_KEY);
+            const local = readStoredData();
+            const normalizedRemote = normalizeTrainingData({
+                version: 4,
+                settings: remote.settings || local.settings,
+                runs: remote.runs
+            });
+
+            state.settings = mergeSettings(normalizedRemote.settings, local.settings);
+            state.runs = mergeById(normalizedRemote.runs, local.runs);
+            state.cloudUser = session.user;
+            state.cloudReady = true;
+
+            // Upload the existing browser data once, then remove the old local copy.
+            // Remote rows take priority when the same run ID exists on both sides.
+            if (localRaw || !remote.settings) {
+                const saved = await persist();
+                if (!saved) throw new Error("Die vorhandenen Daten konnten nicht vollständig in die Cloud übertragen werden.");
+                if (localRaw) window.localStorage.removeItem(STORAGE_KEY);
+            }
+
+            elements.cloudSetupNotice.classList.add("hidden");
+            elements.cloudLoginForm.classList.add("hidden");
+            elements.cloudSignedIn.classList.remove("hidden");
+            elements.cloudUserEmail.textContent = session.user.email || "Angemeldet";
+            if (elements.cloudBadge) elements.cloudBadge.textContent = "CLOUD · VERBUNDEN";
+            showPane("calendar");
+            setCloudStatus(localRaw
+                ? "Vorhandene lokale Läufe wurden mit dem Cloud-Speicher zusammengeführt."
+                : "Cloud verbunden. Deine Trainingsdaten sind auf diesem Gerät geladen.");
+        } catch (error) {
+            console.error("Bewerbsgruppen-Training: Cloud-Daten konnten nicht geladen werden:", error);
+            state.cloudReady = false;
+            elements.cloudSignedIn.classList.add("hidden");
+            elements.cloudLoginForm.classList.remove("hidden");
+            setCloudStatus("Cloud-Verbindung fehlgeschlagen: " + (error.message || "Unbekannter Fehler"), true);
+            showPane("locked");
+        }
+    }
     function showPane(pane) {
         state.pane = pane;
         elements.calendarPane.classList.toggle("hidden", pane !== "calendar");
         elements.wizardPane.classList.toggle("hidden", pane !== "wizard");
         elements.settingsPane.classList.toggle("hidden", pane !== "settings");
+        if (pane === "locked") {
+            elements.calendarPane.classList.add("hidden");
+            elements.wizardPane.classList.add("hidden");
+            elements.settingsPane.classList.add("hidden");
+            return;
+        }
         if (pane === "calendar") {
             renderCalendar();
             renderSelectedDay();
@@ -289,7 +419,9 @@ export function initBwgTraining() {
             run.tags.forEach((tag) => {
                 const chip = document.createElement("span");
                 chip.className = "bwg-run-tag-chip";
-                chip.textContent = tag.groupLabel + ": " + tag.label;
+                chip.textContent = tag.positionLabel
+                    ? tag.positionLabel + " · " + tag.label
+                    : tag.groupLabel + ": " + tag.label;
                 extras.appendChild(chip);
             });
             if (run.legacyPenaltyMilliseconds > 0) {
@@ -467,10 +599,33 @@ export function initBwgTraining() {
         return groups;
     }
 
+    function activeTeamPositions() {
+        const positions = state.settings.teamPositions.map((position) => ({
+            ...position,
+            options: position.options.map((option) => ({ ...option }))
+        }));
+        (state.wizard?.existingRun?.tags || []).forEach((oldTag) => {
+            if (!oldTag.positionId) return;
+            let position = positions.find((item) => item.id === oldTag.positionId);
+            if (!position) {
+                position = {
+                    id: oldTag.positionId,
+                    label: oldTag.positionLabel || oldTag.positionId,
+                    options: []
+                };
+                positions.push(position);
+            }
+            if (!position.options.some((option) => option.id === oldTag.optionId)) {
+                position.options.push({ id: oldTag.optionId, label: oldTag.label });
+            }
+        });
+        return positions;
+    }
+
     function renderTagGroups() {
         const wizard = state.wizard;
         elements.tagGroups.replaceChildren();
-        activeTagGroups().forEach((group) => {
+        state.settings.tagGroups.forEach((group) => {
             const section = document.createElement("section");
             section.className = "bwg-tag-group";
             const heading = document.createElement("h4");
@@ -495,6 +650,43 @@ export function initBwgTraining() {
                         if (checkbox.checked) selected.add(option.id);
                         else selected.delete(option.id);
                         wizard.selectedTagIds[group.id] = Array.from(selected);
+                    });
+                    const text = document.createElement("span");
+                    text.textContent = option.label;
+                    label.append(checkbox, text);
+                    options.appendChild(label);
+                });
+            }
+            section.append(heading, options);
+            elements.tagGroups.appendChild(section);
+        });
+
+        activeTeamPositions().forEach((position) => {
+            const section = document.createElement("section");
+            section.className = "bwg-tag-group bwg-team-position";
+            const heading = document.createElement("h4");
+            heading.textContent = position.label;
+            section.appendChild(heading);
+            const options = document.createElement("div");
+            options.className = "bwg-tag-options";
+            if (!position.options.length) {
+                const empty = document.createElement("p");
+                empty.className = "bwg-no-faults";
+                empty.textContent = "Keine Tags für diese Position hinterlegt.";
+                options.appendChild(empty);
+            } else {
+                position.options.forEach((option) => {
+                    const label = document.createElement("label");
+                    label.className = "bwg-tag-option";
+                    const checkbox = document.createElement("input");
+                    checkbox.type = "checkbox";
+                    const selectionKey = "team:" + position.id;
+                    checkbox.checked = (wizard.selectedTagIds[selectionKey] || []).includes(option.id);
+                    checkbox.addEventListener("change", () => {
+                        const selected = new Set(wizard.selectedTagIds[selectionKey] || []);
+                        if (checkbox.checked) selected.add(option.id);
+                        else selected.delete(option.id);
+                        wizard.selectedTagIds[selectionKey] = Array.from(selected);
                     });
                     const text = document.createElement("span");
                     text.textContent = option.label;
@@ -576,9 +768,15 @@ export function initBwgTraining() {
             return [definition.id, oldSplit?.runningMilliseconds ?? null];
         }));
         const selectedTagIds = {};
+        const legacyTeamTags = [];
         (existingRun?.tags || []).forEach((tag) => {
-            if (!selectedTagIds[tag.groupId]) selectedTagIds[tag.groupId] = [];
-            selectedTagIds[tag.groupId].push(tag.optionId);
+            if (tag.groupId === "team" && !tag.positionId) {
+                legacyTeamTags.push(tag);
+                return;
+            }
+            const selectionKey = tag.groupId === "team" ? "team:" + tag.positionId : tag.groupId;
+            if (!selectedTagIds[selectionKey]) selectedTagIds[selectionKey] = [];
+            selectedTagIds[selectionKey].push(tag.optionId);
         });
         state.wizard = {
             id: existingRun?.id || null,
@@ -591,6 +789,7 @@ export function initBwgTraining() {
             overallTouched: Boolean(existingRun),
             selectedFaultIds: new Set(existingRun?.faults.map((fault) => fault.id) || []),
             selectedTagIds,
+            legacyTeamTags,
             legacyPenaltyMilliseconds: existingRun?.legacyPenaltyMilliseconds || 0,
             faultPoints: existingRun?.faultPoints || 0,
             notes: existingRun?.notes || ""
@@ -657,7 +856,7 @@ export function initBwgTraining() {
         renderWizard();
     }
 
-    function saveRun() {
+    async function saveRun() {
         const wizard = state.wizard;
         if (!wizard) return;
         try {
@@ -672,8 +871,10 @@ export function initBwgTraining() {
                 overallTime: elements.overallInput.value,
                 selectedFaultIds,
                 faultDefinitions,
-                tagGroups: activeTagGroups(),
+                tagGroups: state.settings.tagGroups,
+                teamPositions: activeTeamPositions(),
                 selectedTagIds: wizard.selectedTagIds,
+                legacyTeamTags: wizard.legacyTeamTags,
                 legacyPenaltyMilliseconds: wizard.legacyPenaltyMilliseconds,
                 faultPoints: wizard.faultPoints,
                 notes: elements.runNotesInput.value,
@@ -686,7 +887,7 @@ export function initBwgTraining() {
             } else {
                 state.runs.push(newRun);
             }
-            persist();
+            await persist();
             state.selectedDate = wizard.date;
             state.viewYear = dateFromKey(wizard.date).getFullYear();
             state.viewMonth = dateFromKey(wizard.date).getMonth();
@@ -698,12 +899,17 @@ export function initBwgTraining() {
         }
     }
 
-    function deleteRun(runId) {
+    async function deleteRun(runId) {
         const run = state.runs.find((item) => item.id === runId);
         if (!run) return;
         if (typeof window.confirm === "function" && !window.confirm("Diesen Lauf wirklich löschen?")) return;
+        try {
+            await deleteBwgCloudRun(state.cloudClient, state.cloudUser.id, runId);
+        } catch (error) {
+            setCloudStatus("Lauf konnte nicht aus der Cloud gelöscht werden: " + error.message, true);
+            return;
+        }
         state.runs = state.runs.filter((item) => item.id !== runId);
-        persist();
         renderCalendar();
         renderSelectedDay();
     }
@@ -819,6 +1025,45 @@ export function initBwgTraining() {
                 container.appendChild(row);
             });
         });
+
+        elements.teamPositionSettingsRows.replaceChildren();
+        draft.teamPositions.forEach((position) => {
+            const section = document.createElement("section");
+            section.className = "bwg-team-position-settings";
+            const header = document.createElement("div");
+            header.className = "bwg-settings-title-row";
+            const heading = document.createElement("h4");
+            heading.textContent = position.label;
+            const add = makeButton("＋ Tag hinzufügen", "btn btn-secondary btn-compact", () => {
+                if (position.options.length >= 50) return;
+                position.options.push({ id: createId("team-tag"), label: "" });
+                renderSettings();
+            });
+            header.append(heading, add);
+            const rows = document.createElement("div");
+            rows.className = "bwg-settings-rows";
+            position.options.forEach((option, index) => {
+                const row = document.createElement("div");
+                row.className = "bwg-settings-row";
+                const input = document.createElement("input");
+                input.className = "bwg-settings-input";
+                input.type = "text";
+                input.maxLength = 55;
+                input.value = option.label;
+                input.placeholder = "Tag für " + position.label;
+                input.setAttribute("aria-label", "Tag für " + position.label);
+                input.addEventListener("input", () => { option.label = input.value; });
+                const remove = makeButton("×", "bwg-settings-icon bwg-settings-remove", () => {
+                    position.options.splice(index, 1);
+                    renderSettings();
+                });
+                remove.setAttribute("aria-label", "Tag entfernen");
+                row.append(input, remove);
+                rows.appendChild(row);
+            });
+            section.append(header, rows);
+            elements.teamPositionSettingsRows.appendChild(section);
+        });
     }
 
     function openSettings() {
@@ -828,6 +1073,10 @@ export function initBwgTraining() {
             tagGroups: state.settings.tagGroups.map((group) => ({
                 ...group,
                 options: group.options.map((option) => ({ ...option }))
+            })),
+            teamPositions: state.settings.teamPositions.map((position) => ({
+                ...position,
+                options: position.options.map((option) => ({ ...option }))
             }))
         };
         setFeedback(elements.settingsFeedback, "");
@@ -835,7 +1084,7 @@ export function initBwgTraining() {
         showPane("settings");
     }
 
-    function saveSettings() {
+    async function saveSettings() {
         const draft = state.settingsDraft;
         const splits = draft.splitDefinitions.map((item) => ({
             id: item.id || createId("split"),
@@ -895,8 +1144,28 @@ export function initBwgTraining() {
             return;
         }
 
-        state.settings = { splitDefinitions: splits, faultDefinitions: faults, tagGroups };
-        persist();
+        const teamPositions = draft.teamPositions.map((position) => {
+            const options = position.options.map((option) => ({
+                id: option.id || createId("team-tag"),
+                label: option.label.trim()
+            }));
+            if (options.length > 50 || options.some((option) => !option.label)) {
+                throw new Error(position.label + ": Jeder Mannschafts-Tag benötigt einen Namen (maximal 50).");
+            }
+            const names = options.map((option) => option.label.toLocaleLowerCase("de-AT"));
+            if (new Set(names).size !== names.length) {
+                throw new Error(position.label + ": Doppelte Tags sind nicht erlaubt.");
+            }
+            return { id: position.id, label: position.label, options };
+        });
+        if (teamPositions.length !== DEFAULT_TEAM_POSITIONS.length
+            || teamPositions.some((position, index) => position.id !== DEFAULT_TEAM_POSITIONS[index].id)) {
+            setFeedback(elements.settingsFeedback, "Die festen Mannschaftspositionen sind unvollständig.", true);
+            return;
+        }
+
+        state.settings = { splitDefinitions: splits, faultDefinitions: faults, tagGroups, teamPositions };
+        await persist();
         state.settingsDraft = null;
         showPane("calendar");
         triggerHapticFeedback("move");
@@ -961,25 +1230,72 @@ export function initBwgTraining() {
     });
     elements.saveSettingsBtn.addEventListener("click", saveSettings);
 
+    elements.cloudLoginForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const email = elements.cloudEmailInput.value.trim();
+        if (!email) {
+            setCloudStatus("Bitte eine E-Mail-Adresse eingeben.", true);
+            return;
+        }
+        setCloudStatus("Anmeldelink wird gesendet …");
+        const { error } = await sendBwgMagicLink(state.cloudClient, email);
+        if (error) {
+            setCloudStatus("Anmeldelink konnte nicht gesendet werden: " + error.message, true);
+            return;
+        }
+        setCloudStatus("Anmeldelink wurde gesendet. Öffne die E-Mail auf diesem Gerät und bestätige die Anmeldung.");
+        elements.cloudLoginForm.reset();
+    });
+
+    elements.cloudSignOutBtn.addEventListener("click", async () => {
+        const { error } = await signOutBwgCloud(state.cloudClient);
+        if (error) setCloudStatus("Abmelden fehlgeschlagen: " + error.message, true);
+    });
+
+    // Start the database connection without blocking the other MyStash features.
+    (async () => {
+        if (!isSupabaseConfigured()) {
+            elements.cloudSetupNotice.classList.remove("hidden");
+            elements.cloudLoginForm.classList.add("hidden");
+            setCloudStatus("Supabase ist noch nicht eingerichtet. URL und Publishable Key in js/core/cloud-config.js eintragen.", true);
+            showPane("locked");
+            return;
+        }
+        elements.cloudSetupNotice.classList.add("hidden");
+        elements.cloudLoginForm.classList.remove("hidden");
+        try {
+            state.cloudClient = await createBwgCloudClient();
+            state.cloudClient.auth.onAuthStateChange((_event, session) => {
+                window.setTimeout(() => { void applyCloudSession(session); }, 0);
+            });
+            const { data, error } = await state.cloudClient.auth.getSession();
+            if (error) throw error;
+            await applyCloudSession(data.session);
+        } catch (error) {
+            setCloudStatus("Cloud-Verbindung konnte nicht gestartet werden: " + error.message, true);
+            showPane("locked");
+        }
+    })();
+
     [
         elements.openSettingsBtn, elements.prevMonthBtn, elements.nextMonthBtn, elements.todayBtn,
         elements.addRunBtn, elements.wizardCancelBtn, elements.wizardPrevBtn, elements.wizardSkipBtn,
         elements.wizardNextBtn, elements.summaryBackBtn, elements.saveRunBtn,
         elements.settingsCancelBtn, elements.settingsDiscardBtn, elements.addSplitBtn,
         elements.addFaultBtn, elements.saveSettingsBtn,
+        elements.cloudSignOutBtn,
         ...Object.values(elements.addTagOptionBtns)
     ].forEach(addButtonHaptics);
 
-    // Migrate old day-based data on the next save, preserving all saved runs.
-    if (localStorageNeedsMigration()) persist();
-    showPane("calendar");
+    // No training runs are written to local storage anymore; it is read once for cloud migration only.
+    showPane("locked");
     return readLastActiveView();
 }
 
 function localStorageNeedsMigration() {
     try {
         const raw = window.localStorage.getItem(STORAGE_KEY);
-        return !raw || JSON.parse(raw)?.version !== 3;
+        return !raw || JSON.parse(raw)?.version !== 4;
     } catch {
         return true;
     }
