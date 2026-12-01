@@ -536,7 +536,8 @@ export function rankTrainingRuns(runs, filters = {}, today = new Date()) {
 
     return (Array.isArray(runs) ? runs : [])
         .filter((run) => {
-            if (startDate && (run.date < startDate || run.date > todayKey)) return false;
+            if (run.date > todayKey) return false;
+            if (startDate && run.date < startDate) return false;
             if (filters.includeErrors !== true && runHasErrors(run)) return false;
 
             if (ratingIds.size && !(run.tags || []).some((tag) => tag.groupId === "rating" && ratingIds.has(tag.optionId))) {
