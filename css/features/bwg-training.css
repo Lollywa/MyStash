@@ -453,3 +453,11 @@
     }
     .bwg-leaderboard-place { width: 29px; height: 29px; }
 }
+
+.bwg-leaderboard-total {
+    display: block;
+    margin-top: 4px;
+    color: var(--color-text-muted);
+    font-size: .59rem;
+    font-variant-numeric: tabular-nums;
+}
