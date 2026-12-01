@@ -199,11 +199,30 @@ export function initBwgTraining() {
             const localGroup = localSettings.tagGroups.find((item) => item.id === group.id);
             return { ...group, options: mergeOptions(group.options, localGroup?.options || []) };
         };
-        const mergedTeamTags = mergeOptions(
+        const mergedById = mergeOptions(
             remoteSettings?.teamTags || primary.teamTags || [],
             localSettings.teamTags || []
         );
+        const mergedTeamTags = [];
+        const teamTagByLabel = new Map();
+        const teamTagIdMap = new Map();
+        mergedById.forEach((tag) => {
+            const labelKey = String(tag.label || "").trim().toLocaleLowerCase("de-AT");
+            if (!labelKey) return;
+            const existing = teamTagByLabel.get(labelKey);
+            if (existing) {
+                teamTagIdMap.set(tag.id, existing.id);
+                return;
+            }
+            const normalizedTag = { ...tag, label: String(tag.label).trim() };
+            mergedTeamTags.push(normalizedTag);
+            teamTagByLabel.set(labelKey, normalizedTag);
+            teamTagIdMap.set(tag.id, tag.id);
+        });
         const availableTeamTagIds = new Set(mergedTeamTags.map((tag) => tag.id));
+        const mapTagIds = (ids) => Array.from(new Set(ids
+            .map((id) => teamTagIdMap.get(id) || id)))
+            .filter((id) => availableTeamTagIds.has(id));
 
         return {
             splitDefinitions: mergeOptions(primary.splitDefinitions, localSettings.splitDefinitions),
@@ -222,8 +241,7 @@ export function initBwgTraining() {
                     : (localPosition?.options || []).map((tag) => tag.id);
                 return {
                     ...position,
-                    tagIds: Array.from(new Set([...remoteTagIds, ...localTagIds]))
-                        .filter((id) => availableTeamTagIds.has(id))
+                    tagIds: mapTagIds([...remoteTagIds, ...localTagIds])
                 };
             })
         };
