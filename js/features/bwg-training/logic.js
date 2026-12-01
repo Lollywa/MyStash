@@ -1,33 +1,34 @@
 /** Pure data and time helpers for Bewerbsgruppen Training. */
-
 export const STORAGE_KEY = "mystash:bwg-training:v1";
-export const SPLIT_DEFINITIONS = Object.freeze([
+
+export const DEFAULT_SPLIT_DEFINITIONS = Object.freeze([
     { id: "coupling", label: "Kupplung" },
     { id: "distributor", label: "Verteiler" },
     { id: "water", label: "Wasser am Strahlrohr" },
     { id: "finish", label: "Ziel" }
 ]);
 
-/** Parse seconds entered with either a decimal point or comma into whole milliseconds. */
 export function parseSecondsToMilliseconds(value) {
     const raw = String(value ?? "").trim();
     if (!raw) return null;
-    if (!/^\d+(?:[.,]\d{1,2})?$/.test(raw)) {
-        throw new Error("Bitte eine Zeit in Sekunden eingeben, z. B. 42,8 oder 42.80.");
+    if (!/^\d+(?:[.,]\d{1,3})?$/.test(raw)) {
+        throw new Error("Bitte Sekunden eingeben, z. B. 2,50 oder 42.8.");
     }
-
     const seconds = Number(raw.replace(",", "."));
     if (!Number.isFinite(seconds) || seconds < 0 || seconds > 3600) {
         throw new Error("Die Zeit muss zwischen 0 und 3.600 Sekunden liegen.");
     }
-
     return Math.round(seconds * 1000);
 }
 
-/** Format stored milliseconds as German seconds with hundredth precision. */
 export function formatMilliseconds(milliseconds) {
-    if (!Number.isSafeInteger(milliseconds) || milliseconds < 0) return "—";
+    if (!Number.isSafeInteger(milliseconds) || milliseconds < 0) return "n.V.";
     return `${(milliseconds / 1000).toFixed(2).replace(".", ",")} s`;
+}
+
+export function formatInputMilliseconds(milliseconds) {
+    if (!Number.isSafeInteger(milliseconds) || milliseconds < 0) return "";
+    return (milliseconds / 1000).toFixed(2).replace(".", ",");
 }
 
 export function isValidDateKey(value) {
@@ -42,119 +43,234 @@ export function createId(prefix = "item") {
     return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export function normalizeTrainingData(raw) {
-    const source = raw && typeof raw === "object" ? raw : {};
-    const days = Array.isArray(source.days) ? source.days : [];
-    const runs = Array.isArray(source.runs) ? source.runs : [];
+function normalizeSplitDefinitions(value) {
+    if (!Array.isArray(value)) return DEFAULT_SPLIT_DEFINITIONS.map((item) => ({ ...item }));
+    const result = value
+        .filter((item) => item && typeof item.id === "string" && typeof item.label === "string" && item.label.trim())
+        .slice(0, 20)
+        .map((item) => ({ id: item.id, label: item.label.trim() }));
+    return result.length ? result : DEFAULT_SPLIT_DEFINITIONS.map((item) => ({ ...item }));
+}
 
-    const normalizedDays = days
-        .filter((day) => day && typeof day.id === "string" && isValidDateKey(day.date))
-        .map((day) => ({
-            id: day.id,
-            date: day.date,
-            focus: typeof day.focus === "string" ? day.focus : "",
-            location: typeof day.location === "string" ? day.location : "",
-            notes: typeof day.notes === "string" ? day.notes : "",
-            tagIds: Array.isArray(day.tagIds) ? day.tagIds.filter((id) => typeof id === "string") : [],
-            createdAt: Number.isFinite(day.createdAt) ? day.createdAt : Date.now(),
-            updatedAt: Number.isFinite(day.updatedAt) ? day.updatedAt : Date.now()
+function normalizeFaultDefinitions(value) {
+    if (!Array.isArray(value)) return [];
+    return value
+        .filter((item) => item && typeof item.id === "string" && typeof item.label === "string"
+            && item.label.trim() && Number.isSafeInteger(item.penaltyMilliseconds)
+            && item.penaltyMilliseconds > 0)
+        .slice(0, 50)
+        .map((item) => ({
+            id: item.id,
+            label: item.label.trim(),
+            penaltyMilliseconds: item.penaltyMilliseconds
         }));
-    const dayIds = new Set(normalizedDays.map((day) => day.id));
+}
 
-    const normalizedRuns = runs
-        .filter((run) => run && typeof run.id === "string" && dayIds.has(run.trainingDayId))
-        .filter((run) => Number.isSafeInteger(run.overallMilliseconds) && run.overallMilliseconds >= 0)
-        .map((run) => {
-            const splits = {};
-            for (const { id } of SPLIT_DEFINITIONS) {
-                const value = run.splits?.[id];
-                splits[id] = Number.isSafeInteger(value) && value >= 0 ? value : null;
+function normalizeRunV2(run) {
+    if (!run || typeof run.id !== "string" || !isValidDateKey(run.date)
+        || !Number.isSafeInteger(run.overallMilliseconds) || run.overallMilliseconds < 0) return null;
+
+    const splits = Array.isArray(run.splits)
+        ? run.splits.filter((split) => split && typeof split.id === "string")
+            .map((split) => ({
+                id: split.id,
+                label: typeof split.label === "string" ? split.label : split.id,
+                runningMilliseconds: Number.isSafeInteger(split.runningMilliseconds) && split.runningMilliseconds >= 0
+                    ? split.runningMilliseconds : null,
+                intervalMilliseconds: Number.isSafeInteger(split.intervalMilliseconds) && split.intervalMilliseconds >= 0
+                    ? split.intervalMilliseconds : null,
+                intervalFromLabel: typeof split.intervalFromLabel === "string" ? split.intervalFromLabel : "Start"
+            }))
+        : [];
+    const faults = Array.isArray(run.faults)
+        ? run.faults.filter((fault) => fault && typeof fault.id === "string")
+            .map((fault) => ({
+                id: fault.id,
+                label: typeof fault.label === "string" ? fault.label : "Fehler",
+                penaltyMilliseconds: Number.isSafeInteger(fault.penaltyMilliseconds) && fault.penaltyMilliseconds > 0
+                    ? fault.penaltyMilliseconds : 0
+            }))
+        : [];
+    const faultPenaltyMilliseconds = faults.reduce((sum, fault) => sum + fault.penaltyMilliseconds, 0);
+    const legacyPenaltyMilliseconds = Number.isSafeInteger(run.legacyPenaltyMilliseconds)
+        && run.legacyPenaltyMilliseconds > 0 ? run.legacyPenaltyMilliseconds : 0;
+    const penaltyMilliseconds = faultPenaltyMilliseconds + legacyPenaltyMilliseconds;
+
+    return {
+        id: run.id,
+        date: run.date,
+        overallMilliseconds: run.overallMilliseconds,
+        splits,
+        faults,
+        faultPenaltyMilliseconds,
+        legacyPenaltyMilliseconds,
+        penaltyMilliseconds,
+        resultMilliseconds: run.overallMilliseconds + penaltyMilliseconds,
+        faultPoints: Number.isSafeInteger(run.faultPoints) && run.faultPoints >= 0 ? run.faultPoints : 0,
+        notes: typeof run.notes === "string" ? run.notes : "",
+        createdAt: Number.isFinite(run.createdAt) ? run.createdAt : Date.now(),
+        updatedAt: Number.isFinite(run.updatedAt) ? run.updatedAt : Date.now()
+    };
+}
+
+function migrateLegacyData(source, settings) {
+    const dayDates = new Map(
+        (Array.isArray(source.days) ? source.days : [])
+            .filter((day) => day && typeof day.id === "string" && isValidDateKey(day.date))
+            .map((day) => [day.id, day.date])
+    );
+    const runs = [];
+
+    for (const oldRun of Array.isArray(source.runs) ? source.runs : []) {
+        const date = oldRun && (oldRun.date || dayDates.get(oldRun.trainingDayId));
+        if (!oldRun || typeof oldRun.id !== "string" || !isValidDateKey(date)
+            || !Number.isSafeInteger(oldRun.overallMilliseconds) || oldRun.overallMilliseconds < 0) continue;
+
+        let previousMeasured = null;
+        let previousMeasuredLabel = "Start";
+        const oldSplits = DEFAULT_SPLIT_DEFINITIONS.map((definition) => {
+            const value = oldRun.splits?.[definition.id];
+            const validValue = Number.isSafeInteger(value) && value >= 0 ? value : null;
+            const intervalMilliseconds = validValue === null
+                ? null
+                : validValue - (previousMeasured ?? 0);
+            const intervalFromLabel = previousMeasuredLabel;
+            if (validValue !== null) {
+                previousMeasured = validValue;
+                previousMeasuredLabel = definition.label;
             }
             return {
-                id: run.id,
-                trainingDayId: run.trainingDayId,
-                overallMilliseconds: run.overallMilliseconds,
-                splits,
-                penaltyMilliseconds: Number.isSafeInteger(run.penaltyMilliseconds) && run.penaltyMilliseconds >= 0
-                    ? run.penaltyMilliseconds : 0,
-                faultPoints: Number.isSafeInteger(run.faultPoints) && run.faultPoints >= 0
-                    ? run.faultPoints : 0,
-                notes: typeof run.notes === "string" ? run.notes : "",
-                tagIds: Array.isArray(run.tagIds) ? run.tagIds.filter((id) => typeof id === "string") : [],
-                createdAt: Number.isFinite(run.createdAt) ? run.createdAt : Date.now(),
-                updatedAt: Number.isFinite(run.updatedAt) ? run.updatedAt : Date.now()
+                id: definition.id,
+                label: definition.label,
+                runningMilliseconds: validValue,
+                intervalMilliseconds: intervalMilliseconds !== null && intervalMilliseconds >= 0
+                    ? intervalMilliseconds : null,
+                intervalFromLabel: validValue === null ? "Start" : intervalFromLabel
             };
         });
 
-    return { version: 1, days: normalizedDays, runs: normalizedRuns };
+        const legacyPenaltyMilliseconds = Number.isSafeInteger(oldRun.penaltyMilliseconds)
+            && oldRun.penaltyMilliseconds > 0 ? oldRun.penaltyMilliseconds : 0;
+        const normalized = normalizeRunV2({
+            id: oldRun.id,
+            date,
+            overallMilliseconds: oldRun.overallMilliseconds,
+            splits: oldSplits,
+            faults: [],
+            legacyPenaltyMilliseconds,
+            faultPoints: oldRun.faultPoints,
+            notes: oldRun.notes,
+            createdAt: oldRun.createdAt,
+            updatedAt: oldRun.updatedAt
+        });
+        if (normalized) runs.push(normalized);
+    }
+
+    return { version: 2, settings, runs };
 }
 
-export function buildTrainingDay({ id, date, focus = "", location = "", notes = "" }, timestamp = Date.now()) {
-    if (!isValidDateKey(date)) throw new Error("Bitte ein gültiges Datum auswählen.");
-    return {
-        id: id || createId("training-day"),
-        date,
-        focus: String(focus).trim(),
-        location: String(location).trim(),
-        notes: String(notes).trim(),
-        tagIds: [],
-        createdAt: timestamp,
-        updatedAt: timestamp
+export function normalizeTrainingData(raw) {
+    const source = raw && typeof raw === "object" ? raw : {};
+    const settings = {
+        splitDefinitions: normalizeSplitDefinitions(source.settings?.splitDefinitions),
+        faultDefinitions: normalizeFaultDefinitions(source.settings?.faultDefinitions)
     };
+
+    if (source.version !== 2) return migrateLegacyData(source, settings);
+    const runs = (Array.isArray(source.runs) ? source.runs : [])
+        .map(normalizeRunV2)
+        .filter(Boolean);
+    return { version: 2, settings, runs };
 }
 
 export function buildRun({
     id,
-    trainingDayId,
-    overallTime,
+    date,
+    splitDefinitions,
     splitValues = {},
-    penaltyTime = "",
-    faultPoints = "",
-    notes = ""
+    overallTime,
+    selectedFaultIds = [],
+    faultDefinitions = [],
+    legacyPenaltyMilliseconds = 0,
+    faultPoints = 0,
+    notes = "",
+    createdAt
 }, timestamp = Date.now()) {
+    if (!isValidDateKey(date)) throw new Error("Bitte ein gültiges Datum auswählen.");
     const overallMilliseconds = parseSecondsToMilliseconds(overallTime);
     if (overallMilliseconds === null) throw new Error("Bitte die Gesamtzeit eintragen.");
 
-    const splits = {};
-    for (const { id: splitId, label } of SPLIT_DEFINITIONS) {
-        const raw = splitValues[splitId];
-        try {
-            splits[splitId] = raw === undefined || String(raw).trim() === ""
-                ? null
-                : parseSecondsToMilliseconds(raw);
-        } catch (error) {
-            throw new Error(`${label}: ${error.message}`);
+    let previousMeasured = null;
+    let previousMeasuredLabel = "Start";
+    const splits = splitDefinitions.map((definition) => {
+        const rawValue = splitValues[definition.id];
+        const runningMilliseconds = rawValue === null || rawValue === undefined || rawValue === ""
+            ? null
+            : Number.isSafeInteger(rawValue) ? rawValue : parseSecondsToMilliseconds(rawValue);
+
+        if (runningMilliseconds !== null && (!Number.isSafeInteger(runningMilliseconds) || runningMilliseconds < 0)) {
+            throw new Error(`${definition.label}: Ungültige Zeit.`);
         }
+        if (runningMilliseconds !== null && previousMeasured !== null && runningMilliseconds < previousMeasured) {
+            throw new Error(`${definition.label}: Die laufende Zeit darf nicht kleiner als die vorherige Messung sein.`);
+        }
+        const intervalMilliseconds = runningMilliseconds === null
+            ? null
+            : runningMilliseconds - (previousMeasured ?? 0);
+        const intervalFromLabel = previousMeasuredLabel;
+        if (runningMilliseconds !== null) {
+            previousMeasured = runningMilliseconds;
+            previousMeasuredLabel = definition.label;
+        }
+
+        return {
+            id: definition.id,
+            label: definition.label.trim(),
+            runningMilliseconds,
+            intervalMilliseconds,
+            intervalFromLabel: runningMilliseconds === null ? "Start" : intervalFromLabel
+        };
+    });
+
+    if (previousMeasured !== null && overallMilliseconds < previousMeasured) {
+        throw new Error("Die Gesamtzeit darf nicht kleiner als die letzte Zwischenzeit sein.");
     }
 
-    const penaltyMilliseconds = penaltyTime === undefined || String(penaltyTime).trim() === ""
-        ? 0
-        : parseSecondsToMilliseconds(penaltyTime);
-    if (penaltyMilliseconds === null) throw new Error("Die Strafzeit ist ungültig.");
-
-    const rawFaultPoints = String(faultPoints ?? "").trim();
-    const parsedFaultPoints = rawFaultPoints === "" ? 0 : Number(rawFaultPoints);
-    if (!Number.isSafeInteger(parsedFaultPoints) || parsedFaultPoints < 0) {
-        throw new Error("Fehlerpunkte müssen eine nicht-negative ganze Zahl sein.");
-    }
+    const selected = new Set(selectedFaultIds);
+    const faults = faultDefinitions
+        .filter((fault) => selected.has(fault.id))
+        .map((fault) => ({
+            id: fault.id,
+            label: fault.label,
+            penaltyMilliseconds: fault.penaltyMilliseconds
+        }));
+    const faultPenaltyMilliseconds = faults.reduce((sum, fault) => sum + fault.penaltyMilliseconds, 0);
+    const safeLegacyPenalty = Number.isSafeInteger(legacyPenaltyMilliseconds) && legacyPenaltyMilliseconds > 0
+        ? legacyPenaltyMilliseconds : 0;
+    const safeFaultPoints = Number.isSafeInteger(Number(faultPoints)) && Number(faultPoints) >= 0
+        ? Number(faultPoints) : 0;
+    const penaltyMilliseconds = faultPenaltyMilliseconds + safeLegacyPenalty;
 
     return {
         id: id || createId("run"),
-        trainingDayId,
+        date,
         overallMilliseconds,
         splits,
+        faults,
+        faultPenaltyMilliseconds,
+        legacyPenaltyMilliseconds: safeLegacyPenalty,
         penaltyMilliseconds,
-        faultPoints: parsedFaultPoints,
+        resultMilliseconds: overallMilliseconds + penaltyMilliseconds,
+        faultPoints: safeFaultPoints,
         notes: String(notes).trim(),
-        tagIds: [],
-        createdAt: timestamp,
+        createdAt: Number.isFinite(createdAt) ? createdAt : timestamp,
         updatedAt: timestamp
     };
 }
 
-export function sortRunsForDay(runs, trainingDayId) {
+export function sortRunsForDate(runs, date) {
     return runs
-        .filter((run) => run.trainingDayId === trainingDayId)
+        .filter((run) => run.date === date)
         .slice()
         .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
 }

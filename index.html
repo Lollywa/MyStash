@@ -298,7 +298,7 @@
             </div>
         </section>
 
-        <section id="bwgTrainingView" class="bwg-view hidden" aria-labelledby="bwgHeading">
+                <section id="bwgTrainingView" class="bwg-view hidden" aria-labelledby="bwgHeading">
             <div class="bwg-page-heading">
                 <div>
                     <p class="eyebrow">FEATURE 04 <span class="intro-separator">/</span> BEWERBSGRUPPEN</p>
@@ -306,11 +306,11 @@
                 </div>
                 <div class="bwg-heading-actions">
                     <span class="local-pill"><span></span> LOKAL · GESPEICHERT</span>
-                    <button id="bwgNewDayBtn" class="btn btn-primary" type="button">＋ Trainingstag</button>
+                    <button id="bwgOpenSettingsBtn" class="btn btn-secondary" type="button">Einstellungen</button>
                 </div>
             </div>
 
-            <div class="bwg-layout">
+            <div id="bwgCalendarPane" class="bwg-layout">
                 <section class="bwg-panel bwg-calendar-panel" aria-labelledby="bwgCalendarTitle">
                     <div class="bwg-section-heading">
                         <div>
@@ -327,117 +327,140 @@
                     <div class="bwg-calendar-weekdays" aria-hidden="true">
                         <span>MO</span><span>DI</span><span>MI</span><span>DO</span><span>FR</span><span>SA</span><span>SO</span>
                     </div>
-                    <div id="bwgCalendarGrid" class="bwg-calendar-grid" aria-label="Trainingstage im Monatskalender"></div>
-                    <p class="bwg-calendar-legend"><span class="bwg-calendar-legend-dot"></span> Trainingstag gespeichert</p>
+                    <div id="bwgCalendarGrid" class="bwg-calendar-grid" aria-label="Kalender mit gespeicherten Läufen"></div>
+                    <p class="bwg-calendar-legend"><span class="bwg-calendar-legend-dot"></span> Läufe an diesem Tag gespeichert</p>
                 </section>
 
                 <section class="bwg-panel bwg-day-panel" aria-labelledby="bwgSelectedDayTitle">
                     <div class="bwg-selected-heading">
                         <p class="bwg-step-label">AUSGEWÄHLTER TAG</p>
-                        <h3 id="bwgSelectedDayTitle">Kein Trainingstag geplant</h3>
+                        <h3 id="bwgSelectedDayTitle"></h3>
                         <p id="bwgSelectedDayHint" class="bwg-selected-date"></p>
                     </div>
-
-                    <div id="bwgDayEmptyState" class="bwg-empty-day">
-                        <p>Für diesen Tag ist noch kein Training gespeichert. Du kannst auch zukünftige Trainingstage bereits vormerken.</p>
-                        <button id="bwgStartDayBtn" class="btn btn-primary" type="button">Trainingstag anlegen</button>
+                    <button id="bwgAddRunBtn" class="btn btn-primary bwg-add-run-btn" type="button">＋ Lauf hinzufügen</button>
+                    <div class="bwg-runs-heading">
+                        <h4>Gespeicherte Läufe</h4>
+                        <span class="bwg-run-count"><span id="bwgRunCount">0</span> Läufe</span>
                     </div>
-
-                    <div id="bwgDayDetails" class="hidden">
-                        <div id="bwgDayMeta" class="bwg-day-meta"></div>
-                        <div class="bwg-day-actions">
-                            <button id="bwgAddRunBtn" class="btn btn-primary" type="button">＋ Lauf erfassen</button>
-                            <button id="bwgEditDayBtn" class="btn btn-secondary" type="button">Tag bearbeiten</button>
-                            <button id="bwgDeleteDayBtn" class="btn btn-secondary" type="button">Löschen</button>
-                        </div>
-
-                        <section id="bwgRunFormWrap" class="bwg-form-panel hidden">
-                            <h4 id="bwgRunFormTitle">Neuen Lauf erfassen</h4>
-                            <form id="bwgRunForm">
-                                <div class="bwg-form-grid">
-                                    <div class="bwg-field bwg-field-full">
-                                        <label for="bwgOverallInput">Gesamtzeit (Sekunden)</label>
-                                        <input id="bwgOverallInput" class="bwg-time-input bwg-time-input-large" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 42,80" required />
-                                        <span class="bwg-field-hint">Punkt oder Komma möglich · z. B. 42.8 oder 42,8</span>
-                                    </div>
-                                </div>
-                                <div class="bwg-split-fields">
-                                    <div class="bwg-field">
-                                        <label for="bwgSplitCoupling">Kupplung</label>
-                                        <input id="bwgSplitCoupling" class="bwg-time-input" data-split-id="coupling" type="text" inputmode="decimal" autocomplete="off" placeholder="Sekunden" />
-                                    </div>
-                                    <div class="bwg-field">
-                                        <label for="bwgSplitDistributor">Verteiler</label>
-                                        <input id="bwgSplitDistributor" class="bwg-time-input" data-split-id="distributor" type="text" inputmode="decimal" autocomplete="off" placeholder="Sekunden" />
-                                    </div>
-                                    <div class="bwg-field">
-                                        <label for="bwgSplitWater">Wasser am Strahlrohr</label>
-                                        <input id="bwgSplitWater" class="bwg-time-input" data-split-id="water" type="text" inputmode="decimal" autocomplete="off" placeholder="Sekunden" />
-                                    </div>
-                                    <div class="bwg-field">
-                                        <label for="bwgSplitFinish">Ziel</label>
-                                        <input id="bwgSplitFinish" class="bwg-time-input" data-split-id="finish" type="text" inputmode="decimal" autocomplete="off" placeholder="Sekunden" />
-                                    </div>
-                                </div>
-                                <div class="bwg-form-grid">
-                                    <div class="bwg-field">
-                                        <label for="bwgPenaltyInput">Strafzeit (Sekunden)</label>
-                                        <input id="bwgPenaltyInput" class="bwg-time-input" type="text" inputmode="decimal" autocomplete="off" placeholder="Optional" />
-                                    </div>
-                                    <div class="bwg-field">
-                                        <label for="bwgFaultPointsInput">Fehlerpunkte</label>
-                                        <input id="bwgFaultPointsInput" type="number" inputmode="numeric" min="0" step="1" placeholder="Optional" />
-                                    </div>
-                                    <div class="bwg-field bwg-field-full">
-                                        <label for="bwgRunNotesInput">Notiz zum Lauf</label>
-                                        <textarea id="bwgRunNotesInput" rows="2" placeholder="z. B. Fehler beim Kuppeln"></textarea>
-                                    </div>
-                                </div>
-                                <div class="bwg-form-actions">
-                                    <button id="bwgRunCancelBtn" class="btn btn-secondary" type="button">Abbrechen</button>
-                                    <button class="btn btn-primary" type="submit">Lauf speichern</button>
-                                </div>
-                                <p id="bwgRunFeedback" class="bwg-feedback" aria-live="polite"></p>
-                            </form>
-                        </section>
-
-                        <div class="bwg-runs-heading">
-                            <h4 id="bwgRunListTitle">Gespeicherte Läufe</h4>
-                            <span class="bwg-run-count"><span id="bwgRunCount">0</span> Läufe</span>
-                        </div>
-                        <div id="bwgRunList" class="bwg-run-list"></div>
-                    </div>
-
-                    <section id="bwgDayFormWrap" class="bwg-form-panel bwg-day-form-panel hidden">
-                        <h4 id="bwgDayFormTitle">Trainingstag anlegen</h4>
-                        <form id="bwgDayForm">
-                            <div class="bwg-form-grid">
-                                <div class="bwg-field">
-                                    <label for="bwgDayDateInput">Datum</label>
-                                    <input id="bwgDayDateInput" type="date" required />
-                                </div>
-                                <div class="bwg-field">
-                                    <label for="bwgDayFocusInput">Fokus / Übung</label>
-                                    <input id="bwgDayFocusInput" type="text" maxlength="80" placeholder="z. B. Löschangriff" />
-                                </div>
-                                <div class="bwg-field bwg-field-full">
-                                    <label for="bwgDayLocationInput">Ort</label>
-                                    <input id="bwgDayLocationInput" type="text" maxlength="100" placeholder="Trainingsplatz oder Ort" />
-                                </div>
-                                <div class="bwg-field bwg-field-full">
-                                    <label for="bwgDayNotesInput">Notizen</label>
-                                    <textarea id="bwgDayNotesInput" rows="3" placeholder="Ziele, Besetzung oder Hinweise"></textarea>
-                                </div>
-                            </div>
-                            <div class="bwg-form-actions">
-                                <button id="bwgDayCancelBtn" class="btn btn-secondary" type="button">Abbrechen</button>
-                                <button class="btn btn-primary" type="submit">Trainingstag speichern</button>
-                            </div>
-                            <p id="bwgDayFeedback" class="bwg-feedback" aria-live="polite"></p>
-                        </form>
-                    </section>
+                    <div id="bwgRunList" class="bwg-run-list"></div>
                 </section>
             </div>
+
+            <section id="bwgWizardPane" class="bwg-panel bwg-wizard-pane hidden" aria-labelledby="bwgWizardHeading">
+                <div class="bwg-panel-topline">
+                    <button id="bwgWizardCancelBtn" class="bwg-text-action" type="button">← Kalender</button>
+                    <span class="bwg-step-label" id="bwgWizardDateLabel"></span>
+                </div>
+                <div class="bwg-section-heading bwg-wizard-heading">
+                    <div>
+                        <p class="bwg-step-label" id="bwgWizardEyebrow">LAUF ERFASSEN</p>
+                        <h3 id="bwgWizardHeading">Zwischenzeit</h3>
+                    </div>
+                    <span id="bwgWizardProgress" class="bwg-progress-pill"></span>
+                </div>
+
+                <div id="bwgSplitStepPane">
+                    <div class="bwg-split-step-card">
+                        <p class="bwg-step-label">LAUFENDE ZEIT</p>
+                        <h4 id="bwgCurrentSplitName"></h4>
+                        <label class="bwg-sr-only" for="bwgRunningTimeInput">Kumulierte Laufzeit in Sekunden</label>
+                        <div class="bwg-time-input-wrap">
+                            <input id="bwgRunningTimeInput" class="bwg-time-input bwg-time-input-large" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 2,50" />
+                            <span>Sekunden</span>
+                        </div>
+                        <p class="bwg-field-hint">Zeit seit dem Start des Laufs – nicht die Zeit seit der letzten Zwischenzeit.</p>
+                        <div class="bwg-interval-preview">
+                            <span id="bwgIntervalLabel">Zeit seit Start</span>
+                            <strong id="bwgIntervalValue">—</strong>
+                        </div>
+                        <p id="bwgSplitFeedback" class="bwg-feedback" aria-live="polite"></p>
+                    </div>
+                    <div class="bwg-wizard-actions">
+                        <button id="bwgWizardPrevBtn" class="btn btn-secondary" type="button">Zurück</button>
+                        <button id="bwgWizardSkipBtn" class="btn btn-secondary" type="button">Überspringen</button>
+                        <button id="bwgWizardNextBtn" class="btn btn-primary" type="button">Weiter</button>
+                    </div>
+                </div>
+
+                <div id="bwgSummaryPane" class="hidden">
+                    <div class="bwg-summary-section">
+                        <p class="bwg-step-label">ZWISCHENZEITEN</p>
+                        <div id="bwgWizardSplitSummary" class="bwg-summary-splits"></div>
+                    </div>
+                    <div class="bwg-summary-section">
+                        <div class="bwg-field">
+                            <label for="bwgOverallInput">Gesamtzeit (laufende Zeit am Ziel)</label>
+                            <input id="bwgOverallInput" class="bwg-time-input bwg-time-input-large" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 42,80" required />
+                        </div>
+                        <div class="bwg-fault-heading">
+                            <div>
+                                <p class="bwg-step-label">FEHLER / STRAFSEKUNDEN</p>
+                                <h4>Was ist passiert?</h4>
+                            </div>
+                            <span id="bwgFaultCount" class="bwg-progress-pill">0 ausgewählt</span>
+                        </div>
+                        <div id="bwgFaultOptions" class="bwg-fault-options"></div>
+                        <div class="bwg-penalty-total">
+                            <span>Strafzeit gesamt</span>
+                            <strong id="bwgPenaltyTotal">0,00 s</strong>
+                        </div>
+                        <div class="bwg-field bwg-notes-field">
+                            <label for="bwgRunNotesInput">Notiz zum Lauf (optional)</label>
+                            <textarea id="bwgRunNotesInput" rows="2" placeholder="Zusätzliche Informationen"></textarea>
+                        </div>
+                        <p id="bwgRunFeedback" class="bwg-feedback" aria-live="polite"></p>
+                    </div>
+                    <div class="bwg-wizard-actions">
+                        <button id="bwgSummaryBackBtn" class="btn btn-secondary" type="button">Zwischenzeiten ändern</button>
+                        <button id="bwgSaveRunBtn" class="btn btn-primary" type="button">Lauf speichern</button>
+                    </div>
+                </div>
+            </section>
+
+            <section id="bwgSettingsPane" class="bwg-panel bwg-settings-pane hidden" aria-labelledby="bwgSettingsHeading">
+                <div class="bwg-panel-topline">
+                    <button id="bwgSettingsCancelBtn" class="bwg-text-action" type="button">← Zurück</button>
+                    <span class="bwg-step-label">FEATURE 04 · EINSTELLUNGEN</span>
+                </div>
+                <div class="bwg-section-heading">
+                    <div>
+                        <p class="bwg-step-label">VOREINSTELLUNGEN</p>
+                        <h3 id="bwgSettingsHeading">Lauf konfigurieren</h3>
+                    </div>
+                </div>
+                <p class="bwg-settings-intro">Lege fest, welche Zwischenzeiten bei jedem Lauf nacheinander abgefragt werden und welche Fehler mit Strafsekunden auswählbar sind. Änderungen gelten für neue und bearbeitete Läufe; gespeicherte Läufe behalten ihre bisherigen Bezeichnungen.</p>
+
+                <div class="bwg-settings-section">
+                    <div class="bwg-settings-title-row">
+                        <div>
+                            <p class="bwg-step-label">01 · MESSPUNKTE</p>
+                            <h4>Zwischenzeiten</h4>
+                        </div>
+                        <button id="bwgAddSplitBtn" class="btn btn-secondary btn-compact" type="button">＋ Zwischenzeit</button>
+                    </div>
+                    <div id="bwgSplitSettingsRows" class="bwg-settings-rows"></div>
+                    <p class="bwg-field-hint">Die Reihenfolge bestimmt die Reihenfolge bei der Lauf-Erfassung. Mindestens eine Zwischenzeit ist erforderlich.</p>
+                </div>
+
+                <div class="bwg-settings-section">
+                    <div class="bwg-settings-title-row">
+                        <div>
+                            <p class="bwg-step-label">02 · STRAFEN</p>
+                            <h4>Fehler und Strafsekunden</h4>
+                        </div>
+                        <button id="bwgAddFaultBtn" class="btn btn-secondary btn-compact" type="button">＋ Fehler</button>
+                    </div>
+                    <div id="bwgFaultSettingsRows" class="bwg-settings-rows"></div>
+                    <p class="bwg-field-hint">Beim Erfassen eines Laufs können mehrere Fehler ausgewählt werden. Die Strafsekunden werden automatisch addiert.</p>
+                </div>
+
+                <p id="bwgSettingsFeedback" class="bwg-feedback" aria-live="polite"></p>
+                <div class="bwg-settings-actions">
+                    <button id="bwgSettingsDiscardBtn" class="btn btn-secondary" type="button">Verwerfen</button>
+                    <button id="bwgSaveSettingsBtn" class="btn btn-primary" type="button">Einstellungen speichern</button>
+                </div>
+            </section>
+            <p id="bwgStorageFeedback" class="bwg-feedback" aria-live="polite"></p>
         </section>
 
 
