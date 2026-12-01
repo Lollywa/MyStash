@@ -560,3 +560,172 @@ export function rankTrainingRuns(runs, filters = {}, today = new Date()) {
             || (Number(b.run.createdAt) || 0) - (Number(a.run.createdAt) || 0)
             || a.run.id.localeCompare(b.run.id));
 }
+
+/** Builds filtered training statistics without mutating saved runs. */
+export function getTrainingStatistics(runs, filters = {}, today = new Date()) {
+    const todayKey = typeof today === "string"
+        ? today
+        : `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const period = filters.period || "all";
+    const startDate = period === "today" ? todayKey
+        : period === "last7" ? dateKeyOffset(todayKey, -6)
+            : period === "last30" ? dateKeyOffset(todayKey, -29) : null;
+    const errorMode = ["clean", "errors"].includes(filters.errorMode) ? filters.errorMode : "all";
+    const ratingIds = new Set(Array.isArray(filters.ratingIds) ? filters.ratingIds : []);
+    const suctionIds = new Set(Array.isArray(filters.suctionIds) ? filters.suctionIds : []);
+    const teamTagKeys = new Set(Array.isArray(filters.teamTagKeys) ? filters.teamTagKeys : []);
+    const filteredRuns = (Array.isArray(runs) ? runs : []).filter((run) => {
+        if (!run || typeof run.date !== "string" || run.date > todayKey || (startDate && run.date < startDate)) return false;
+        const hasErrors = runHasErrors(run);
+        if (errorMode === "clean" && hasErrors) return false;
+        if (errorMode === "errors" && !hasErrors) return false;
+        const tags = Array.isArray(run.tags) ? run.tags : [];
+        if (ratingIds.size && !tags.some((tag) => tag.groupId === "rating" && ratingIds.has(tag.optionId))) return false;
+        if (suctionIds.size && !tags.some((tag) => tag.groupId === "suction" && suctionIds.has(tag.optionId))) return false;
+        if (teamTagKeys.size && !tags.some((tag) => tag.groupId === "team" && tag.positionId
+            && teamTagKeys.has(tag.positionId + "::" + tag.optionId))) return false;
+        return true;
+    });
+
+    const resultTime = (run) => Number.isSafeInteger(run.resultMilliseconds) && run.resultMilliseconds >= 0
+        ? run.resultMilliseconds
+        : Number.isSafeInteger(run.overallMilliseconds) && run.overallMilliseconds >= 0
+            ? run.overallMilliseconds + (Number.isSafeInteger(run.penaltyMilliseconds) && run.penaltyMilliseconds > 0 ? run.penaltyMilliseconds : 0)
+            : null;
+    const average = (sum, count) => count ? Math.round(sum / count) : null;
+    let overallTotal = 0, overallCount = 0, resultTotal = 0, resultCount = 0, penaltyTotal = 0;
+    let cleanRuns = 0, errorRuns = 0;
+    const splitMap = new Map(), faultMap = new Map();
+    const tagMaps = { rating: new Map(), suction: new Map(), team: new Map() };
+
+    filteredRuns.forEach((run) => {
+        const overall = Number.isSafeInteger(run.overallMilliseconds) && run.overallMilliseconds >= 0
+            ? run.overallMilliseconds : null;
+        const result = resultTime(run);
+        const penalty = Number.isSafeInteger(run.penaltyMilliseconds) && run.penaltyMilliseconds > 0
+            ? run.penaltyMilliseconds : Number.isSafeInteger(run.legacyPenaltyMilliseconds) && run.legacyPenaltyMilliseconds > 0
+                ? run.legacyPenaltyMilliseconds : 0;
+        if (overall !== null) { overallTotal += overall; overallCount += 1; }
+        if (result !== null) { resultTotal += result; resultCount += 1; }
+        penaltyTotal += penalty;
+        if (runHasErrors(run)) errorRuns += 1; else cleanRuns += 1;
+
+        (Array.isArray(run.splits) ? run.splits : []).forEach((split) => {
+            if (!split || typeof split.id !== "string") return;
+            if (!splitMap.has(split.id)) splitMap.set(split.id, {
+                id: split.id, label: split.label || split.id,
+                runningTotal: 0, runningCount: 0, intervalTotal: 0, intervalCount: 0
+            });
+            const item = splitMap.get(split.id);
+            if (Number.isSafeInteger(split.runningMilliseconds) && split.runningMilliseconds >= 0) {
+                item.runningTotal += split.runningMilliseconds; item.runningCount += 1;
+            }
+            if (Number.isSafeInteger(split.intervalMilliseconds) && split.intervalMilliseconds >= 0) {
+                item.intervalTotal += split.intervalMilliseconds; item.intervalCount += 1;
+            }
+        });
+
+        (Array.isArray(run.faults) ? run.faults : []).forEach((fault) => {
+            if (!fault || typeof fault.id !== "string") return;
+            if (!faultMap.has(fault.id)) faultMap.set(fault.id, {
+                id: fault.id, label: fault.label || "Fehler", count: 0, penaltyTotal: 0
+            });
+            const item = faultMap.get(fault.id);
+            item.count += 1;
+            if (Number.isSafeInteger(fault.penaltyMilliseconds) && fault.penaltyMilliseconds > 0) item.penaltyTotal += fault.penaltyMilliseconds;
+        });
+
+        (Array.isArray(run.tags) ? run.tags : []).forEach((tag) => {
+            if (!tag || typeof tag.optionId !== "string") return;
+            const target = tag.groupId === "rating" ? tagMaps.rating
+                : tag.groupId === "suction" ? tagMaps.suction
+                    : tag.groupId === "team" ? tagMaps.team : null;
+            if (!target) return;
+            const key = tag.groupId === "team" && tag.positionId ? tag.positionId + "::" + tag.optionId : tag.optionId;
+            if (!target.has(key)) target.set(key, {
+                id: key,
+                label: tag.positionLabel ? tag.positionLabel + " · " + tag.label : (tag.label || tag.optionId),
+                count: 0, overallTotal: 0, timeCount: 0
+            });
+            const item = target.get(key);
+            item.count += 1;
+            if (overall !== null) { item.overallTotal += overall; item.timeCount += 1; }
+        });
+    });
+
+    const splitStats = Array.from(splitMap.values()).map((item) => ({
+        id: item.id, label: item.label,
+        runningCount: item.runningCount,
+        averageRunningMilliseconds: average(item.runningTotal, item.runningCount),
+        intervalCount: item.intervalCount,
+        averageIntervalMilliseconds: average(item.intervalTotal, item.intervalCount)
+    }));
+    const faultStats = Array.from(faultMap.values()).map((item) => ({
+        id: item.id, label: item.label, count: item.count, totalPenaltyMilliseconds: item.penaltyTotal
+    })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "de-AT"));
+    const tagStats = {};
+    Object.entries(tagMaps).forEach(([group, map]) => {
+        tagStats[group] = Array.from(map.values()).map((item) => ({
+            id: item.id, label: item.label, count: item.count,
+            averageOverallMilliseconds: average(item.overallTotal, item.timeCount)
+        })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "de-AT"));
+    });
+
+    const ranked = filteredRuns.map((run) => ({ run, time: resultTime(run) }))
+        .filter((entry) => entry.time !== null)
+        .sort((a, b) => a.time - b.time || a.run.date.localeCompare(b.run.date));
+    let buckets = [];
+    if (period === "today") buckets = [{ start: todayKey, end: todayKey, label: "Heute" }];
+    else if (period === "last7") {
+        buckets = Array.from({ length: 7 }, (_, index) => {
+            const key = dateKeyOffset(startDate, index);
+            const [year, month, day] = key.split("-").map(Number);
+            return { start: key, end: key, label: new Intl.DateTimeFormat("de-AT", { weekday: "short", day: "2-digit" }).format(new Date(year, month - 1, day, 12)) };
+        });
+    } else if (period === "last30") {
+        buckets = Array.from({ length: 5 }, (_, index) => {
+            const start = dateKeyOffset(startDate, index * 7);
+            const end = index === 4 ? todayKey : dateKeyOffset(start, 6);
+            const fmt = (key) => {
+                const [year, month, day] = key.split("-").map(Number);
+                return new Intl.DateTimeFormat("de-AT", { day: "2-digit", month: "2-digit" }).format(new Date(year, month - 1, day, 12));
+            };
+            return { start, end, label: fmt(start) + "–" + fmt(end) };
+        });
+    } else {
+        const [year, month] = todayKey.split("-").map(Number);
+        for (let offset = -5; offset <= 0; offset += 1) {
+            const first = new Date(year, month - 1 + offset, 1, 12);
+            const next = new Date(year, month + offset, 1, 12);
+            const last = new Date(next.getFullYear(), next.getMonth(), 0, 12);
+            const key = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+            buckets.push({ start: key(first), end: key(last) > todayKey ? todayKey : key(last),
+                label: new Intl.DateTimeFormat("de-AT", { month: "short", year: "2-digit" }).format(first) });
+        }
+    }
+    const trend = buckets.map((bucket) => {
+        const items = filteredRuns.filter((run) => run.date >= bucket.start && run.date <= bucket.end);
+        const clean = items.filter((run) => !runHasErrors(run)).length;
+        const times = items.map((run) => run.overallMilliseconds).filter((value) => Number.isSafeInteger(value) && value >= 0);
+        return {
+            label: bucket.label, count: items.length,
+            cleanPercentage: items.length ? Math.round(clean / items.length * 1000) / 10 : 0,
+            averageOverallMilliseconds: average(times.reduce((sum, value) => sum + value, 0), times.length)
+        };
+    });
+
+    return {
+        runs: filteredRuns, totalRuns: filteredRuns.length, cleanRuns, errorRuns,
+        cleanPercentage: filteredRuns.length ? Math.round(cleanRuns / filteredRuns.length * 1000) / 10 : 0,
+        averageOverallMilliseconds: average(overallTotal, overallCount),
+        averageResultMilliseconds: average(resultTotal, resultCount),
+        averagePenaltyMilliseconds: average(penaltyTotal, filteredRuns.length),
+        fastestRun: ranked[0]?.run || null, fastestResultMilliseconds: ranked[0]?.time ?? null,
+        slowestRun: ranked[ranked.length - 1]?.run || null, slowestResultMilliseconds: ranked[ranked.length - 1]?.time ?? null,
+        splitStats, faultStats, tagStats, trend,
+        trendScopeLabel: period === "all"
+            ? "Alle Kennzahlen oben umfassen den gesamten Zeitraum. Die Monatsübersicht zeigt die letzten sechs Monate."
+            : "Aktivität innerhalb des ausgewählten Zeitraums."
+    };
+}
+
