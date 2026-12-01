@@ -306,6 +306,7 @@
                 </div>
                 <div class="bwg-heading-actions">
                     <span id="bwgCloudBadge" class="local-pill"><span></span> CLOUD · NICHT VERBUNDEN</span>
+                    <button id="bwgOpenLeaderboardBtn" class="btn btn-secondary" type="button">Bestenliste</button>
                     <button id="bwgOpenSettingsBtn" class="btn btn-secondary" type="button">Einstellungen</button>
                 </div>
             </div>
@@ -371,6 +372,76 @@
                     <div id="bwgRunList" class="bwg-run-list"></div>
                 </section>
             </div>
+
+            <section id="bwgLeaderboardPane" class="bwg-panel bwg-leaderboard-pane hidden" aria-labelledby="bwgLeaderboardHeading">
+                <div class="bwg-panel-topline">
+                    <button id="bwgLeaderboardBackBtn" class="bwg-text-action" type="button">← Kalender</button>
+                    <span class="bwg-step-label">FEATURE 04 · BESTENLISTE</span>
+                </div>
+                <div class="bwg-section-heading">
+                    <div>
+                        <p class="bwg-step-label">LAUFWERTUNG</p>
+                        <h3 id="bwgLeaderboardHeading">Bestenliste</h3>
+                    </div>
+                    <button id="bwgResetLeaderboardFiltersBtn" class="btn btn-secondary btn-compact" type="button">Filter zurücksetzen</button>
+                </div>
+
+                <section class="bwg-leaderboard-filter-panel" aria-label="Filter für die Bestenliste">
+                    <div class="bwg-leaderboard-filter-grid">
+                        <div class="bwg-leaderboard-field">
+                            <label for="bwgLeaderboardPeriod">Zeitraum</label>
+                            <select id="bwgLeaderboardPeriod" class="bwg-settings-input">
+                                <option value="today">Heute</option>
+                                <option value="last7">Letzte 7 Tage</option>
+                                <option value="last30">Letzte 30 Tage</option>
+                                <option value="all">Gesamt</option>
+                            </select>
+                        </div>
+                        <div class="bwg-leaderboard-field">
+                            <label for="bwgLeaderboardMetric">Zeitwertung</label>
+                            <select id="bwgLeaderboardMetric" class="bwg-settings-input">
+                                <option value="overall">Gesamtzeit inkl. Strafzeit</option>
+                            </select>
+                        </div>
+                        <div class="bwg-leaderboard-field">
+                            <label>Wertung</label>
+                            <div id="bwgLeaderboardRatingTags"></div>
+                        </div>
+                        <div class="bwg-leaderboard-field">
+                            <label>Verwendete Sauger</label>
+                            <div id="bwgLeaderboardSuctionTags"></div>
+                        </div>
+                        <div class="bwg-leaderboard-field">
+                            <label>Mannschaft</label>
+                            <div id="bwgLeaderboardTeamTags"></div>
+                        </div>
+                        <div class="bwg-leaderboard-field">
+                            <label for="bwgLeaderboardLimit">Anzahl Ergebnisse</label>
+                            <select id="bwgLeaderboardLimit" class="bwg-settings-input">
+                                <option value="5">Top 5</option>
+                                <option value="10" selected>Top 10</option>
+                                <option value="20">Top 20</option>
+                                <option value="50">Top 50</option>
+                                <option value="all">Alle Ergebnisse</option>
+                            </select>
+                        </div>
+                        <label class="bwg-leaderboard-error-toggle">
+                            <input id="bwgLeaderboardIncludeErrors" type="checkbox" />
+                            <span>
+                                <strong>Läufe mit Fehlern einbeziehen</strong>
+                                <small>Ausgeblendet, wenn deaktiviert</small>
+                            </span>
+                        </label>
+                    </div>
+                    <p class="bwg-field-hint">Mehrere ausgewählte Tags innerhalb einer Kategorie bedeuten „einer davon“. Verschiedene Kategorien werden gemeinsam gefiltert.</p>
+                </section>
+
+                <div class="bwg-leaderboard-results-heading">
+                    <h4>Beste Läufe</h4>
+                    <span id="bwgLeaderboardResultCount" class="bwg-run-count">0 Läufe</span>
+                </div>
+                <div id="bwgLeaderboardResults" class="bwg-leaderboard-results" aria-live="polite"></div>
+            </section>
 
             <section id="bwgWizardPane" class="bwg-panel bwg-wizard-pane hidden" aria-labelledby="bwgWizardHeading">
                 <div class="bwg-panel-topline">

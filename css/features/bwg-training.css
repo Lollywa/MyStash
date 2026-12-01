@@ -298,3 +298,166 @@
 .bwg-team-position-settings { display: grid; gap: 8px; }
 .bwg-team-position-settings .bwg-settings-title-row { margin-bottom: 0; }
 .bwg-team-position-settings .bwg-multiselect { width: 100%; }
+
+
+/* Flexible leaderboard */
+.bwg-leaderboard-filter-panel {
+    padding: 16px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: 14px;
+    background: rgba(40,44,55,.24);
+}
+.bwg-leaderboard-filter-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px;
+}
+.bwg-leaderboard-field {
+    display: grid;
+    align-content: start;
+    gap: 7px;
+    min-width: 0;
+}
+.bwg-leaderboard-field > label {
+    color: var(--color-text-secondary);
+    font-size: .69rem;
+    font-weight: 750;
+}
+.bwg-leaderboard-field .bwg-multiselect,
+.bwg-leaderboard-field .bwg-settings-input { width: 100%; }
+.bwg-leaderboard-error-toggle {
+    display: flex;
+    align-items: center;
+    align-self: end;
+    gap: 10px;
+    min-height: 43px;
+    padding: 9px 11px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: 10px;
+    background: rgba(40,44,55,.38);
+    cursor: pointer;
+}
+.bwg-leaderboard-error-toggle input {
+    width: 17px;
+    height: 17px;
+    flex: 0 0 17px;
+    accent-color: var(--color-accent-primary);
+}
+.bwg-leaderboard-error-toggle span {
+    display: grid;
+    gap: 3px;
+}
+.bwg-leaderboard-error-toggle strong {
+    color: var(--color-text-primary);
+    font-size: .68rem;
+}
+.bwg-leaderboard-error-toggle small {
+    color: var(--color-text-muted);
+    font-size: .59rem;
+}
+.bwg-leaderboard-results-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 22px 0 11px;
+}
+.bwg-leaderboard-results-heading h4 {
+    margin: 0;
+    font-size: .92rem;
+    font-weight: 780;
+}
+.bwg-leaderboard-results {
+    display: grid;
+    gap: 8px;
+}
+.bwg-leaderboard-row {
+    display: grid;
+    grid-template-columns: 39px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    padding: 13px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: 13px;
+    background: rgba(40,44,55,.34);
+}
+.bwg-leaderboard-place {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: 9px;
+    color: var(--color-text-secondary);
+    background: var(--color-background-navigation);
+    font-size: .75rem;
+    font-weight: 850;
+    font-variant-numeric: tabular-nums;
+}
+.bwg-leaderboard-details { min-width: 0; }
+.bwg-leaderboard-row-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 5px 10px;
+}
+.bwg-leaderboard-row-heading strong {
+    color: var(--color-text-primary);
+    font-size: .76rem;
+    font-weight: 780;
+}
+.bwg-leaderboard-row-heading span {
+    color: var(--color-text-muted);
+    font-size: .6rem;
+}
+.bwg-leaderboard-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 7px;
+}
+.bwg-leaderboard-chip {
+    max-width: 100%;
+    padding: 4px 6px;
+    border: 1px solid rgba(6,182,212,.22);
+    border-radius: 6px;
+    color: var(--color-accent-primary);
+    background: var(--color-accent-tint);
+    font-size: .57rem;
+    overflow-wrap: anywhere;
+}
+.bwg-leaderboard-chip-error {
+    border-color: rgba(245,158,11,.25);
+    color: var(--color-status-warning);
+    background: var(--color-status-warning-tint);
+}
+.bwg-leaderboard-time {
+    color: var(--color-accent-primary);
+    font-size: clamp(.95rem, 3vw, 1.22rem);
+    font-weight: 850;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.bwg-run-single-select { appearance: auto; }
+@media (max-width: 560px) {
+    .bwg-leaderboard-filter-grid { grid-template-columns: 1fr; }
+    .bwg-leaderboard-row {
+        grid-template-columns: 32px minmax(0, 1fr);
+        gap: 9px;
+    }
+    .bwg-leaderboard-time {
+        grid-column: 2;
+        justify-self: start;
+        margin-top: 1px;
+    }
+    .bwg-leaderboard-place { width: 29px; height: 29px; }
+}
+
+.bwg-leaderboard-total {
+    display: block;
+    margin-top: 4px;
+    color: var(--color-text-muted);
+    font-size: .59rem;
+    font-variant-numeric: tabular-nums;
+}

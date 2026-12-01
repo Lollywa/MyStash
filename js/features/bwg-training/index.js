@@ -18,6 +18,7 @@ import {
     isValidDateKey,
     normalizeTrainingData,
     parseSecondsToMilliseconds,
+    rankTrainingRuns,
     sortRunsForDate
 } from "./logic.js";
 
@@ -74,7 +75,20 @@ export function initBwgTraining() {
         calendarPane: get("bwgCalendarPane"),
         wizardPane: get("bwgWizardPane"),
         settingsPane: get("bwgSettingsPane"),
+        leaderboardPane: get("bwgLeaderboardPane"),
         openSettingsBtn: get("bwgOpenSettingsBtn"),
+        openLeaderboardBtn: get("bwgOpenLeaderboardBtn"),
+        leaderboardBackBtn: get("bwgLeaderboardBackBtn"),
+        leaderboardPeriod: get("bwgLeaderboardPeriod"),
+        leaderboardMetric: get("bwgLeaderboardMetric"),
+        leaderboardLimit: get("bwgLeaderboardLimit"),
+        leaderboardIncludeErrors: get("bwgLeaderboardIncludeErrors"),
+        leaderboardRatingTags: get("bwgLeaderboardRatingTags"),
+        leaderboardSuctionTags: get("bwgLeaderboardSuctionTags"),
+        leaderboardTeamTags: get("bwgLeaderboardTeamTags"),
+        leaderboardResultCount: get("bwgLeaderboardResultCount"),
+        leaderboardResults: get("bwgLeaderboardResults"),
+        resetLeaderboardFiltersBtn: get("bwgResetLeaderboardFiltersBtn"),
         monthLabel: get("bwgMonthLabel"),
         prevMonthBtn: get("bwgPrevMonthBtn"),
         nextMonthBtn: get("bwgNextMonthBtn"),
@@ -131,7 +145,7 @@ export function initBwgTraining() {
         saveSettingsBtn: get("bwgSaveSettingsBtn")
     };
 
-    if (!elements.view || !elements.calendarGrid || !elements.runningTimeInput) {
+    if (!elements.view || !elements.calendarGrid || !elements.runningTimeInput || !elements.leaderboardPane) {
         console.error("Bewerbsgruppen-Training: Die benötigten HTML-Elemente fehlen.");
         return false;
     }
@@ -149,7 +163,16 @@ export function initBwgTraining() {
         viewMonth: new Date().getMonth(),
         pane: "calendar",
         wizard: null,
-        settingsDraft: null
+        settingsDraft: null,
+        leaderboardFilters: {
+            period: "all",
+            metric: "overall",
+            limit: "10",
+            ratingIds: [],
+            suctionIds: [],
+            teamTagKeys: [],
+            includeErrors: false
+        }
     };
 
     function setCloudStatus(message, isError = false) {
@@ -313,6 +336,8 @@ export function initBwgTraining() {
         elements.calendarPane.classList.toggle("hidden", pane !== "calendar");
         elements.wizardPane.classList.toggle("hidden", pane !== "wizard");
         elements.settingsPane.classList.toggle("hidden", pane !== "settings");
+        elements.leaderboardPane.classList.toggle("hidden", pane !== "leaderboard");
+        elements.openLeaderboardBtn.disabled = pane !== "calendar";
         if (pane === "locked") {
             elements.calendarPane.classList.add("hidden");
             elements.wizardPane.classList.add("hidden");
@@ -322,6 +347,8 @@ export function initBwgTraining() {
         if (pane === "calendar") {
             renderCalendar();
             renderSelectedDay();
+        } else if (pane === "leaderboard") {
+            renderLeaderboard();
         }
     }
 
@@ -693,6 +720,195 @@ export function initBwgTraining() {
         return details;
     }
 
+    function createSingleSelectDropdown({ options, selectedId = "", onChange, placeholder = "Ein Tag auswählen" }) {
+        const select = document.createElement("select");
+        select.className = "bwg-settings-input bwg-run-single-select";
+        const empty = document.createElement("option");
+        empty.value = "";
+        empty.textContent = options.length ? placeholder : "Keine Tags zugewiesen";
+        select.appendChild(empty);
+        options.forEach((option) => {
+            const item = document.createElement("option");
+            item.value = option.id;
+            item.textContent = option.label;
+            select.appendChild(item);
+        });
+        select.value = options.some((option) => option.id === selectedId) ? selectedId : "";
+        select.disabled = options.length === 0;
+        select.addEventListener("change", () => onChange(select.value || null));
+        return select;
+    }
+
+    function getLeaderboardTagOptions(groupId) {
+        const configured = state.settings.tagGroups.find((group) => group.id === groupId)?.options || [];
+        const byId = new Map(configured.map((option) => [option.id, { id: option.id, label: option.label }]));
+        state.runs.forEach((run) => (run.tags || [])
+            .filter((tag) => tag.groupId === groupId && tag.optionId)
+            .forEach((tag) => {
+                if (!byId.has(tag.optionId)) byId.set(tag.optionId, { id: tag.optionId, label: tag.label || tag.optionId });
+            }));
+        return Array.from(byId.values());
+    }
+
+    function getLeaderboardTeamTagOptions() {
+        const byKey = new Map();
+        state.runs.forEach((run) => (run.tags || [])
+            .filter((tag) => tag.groupId === "team" && tag.positionId && tag.optionId)
+            .forEach((tag) => {
+                const key = tag.positionId + "::" + tag.optionId;
+                if (!byKey.has(key)) {
+                    byKey.set(key, {
+                        id: key,
+                        label: (tag.positionLabel || tag.positionId) + " · " + (tag.label || tag.optionId)
+                    });
+                }
+            }));
+        return Array.from(byKey.values()).sort((a, b) => a.label.localeCompare(b.label, "de-AT"));
+    }
+
+    function getLeaderboardMetricOptions() {
+        const splitMap = new Map();
+        state.settings.splitDefinitions.forEach((split) => splitMap.set(split.id, split.label));
+        state.runs.forEach((run) => (run.splits || []).forEach((split) => {
+            if (!splitMap.has(split.id)) splitMap.set(split.id, split.label || split.id);
+        }));
+        const options = [{ value: "overall", label: "Gesamtzeit inkl. Strafzeit" }];
+        splitMap.forEach((label, id) => {
+            options.push({ value: "split-running:" + id, label: label + " · Zeit ab Start" });
+            options.push({ value: "split-interval:" + id, label: label + " · Abschnittszeit" });
+        });
+        return options;
+    }
+
+    function renderLeaderboardResults(metricOptions) {
+        const filters = state.leaderboardFilters;
+        const ranked = rankTrainingRuns(state.runs, filters, localDateKey());
+        const limit = filters.limit === "all" ? ranked.length : Math.max(1, Number(filters.limit) || 10);
+        const visible = ranked.slice(0, limit);
+        elements.leaderboardResultCount.textContent = filters.limit === "all"
+            ? ranked.length + " Läufe"
+            : visible.length + " von " + ranked.length + " Läufen";
+        elements.leaderboardResults.replaceChildren();
+
+        if (!ranked.length) {
+            const empty = document.createElement("div");
+            empty.className = "bwg-empty-runs";
+            empty.textContent = state.runs.length
+                ? "Keine Läufe entsprechen den aktuellen Filtern. Passe Zeitraum, Zwischenzeit oder Tags an."
+                : "Noch keine gespeicherten Läufe vorhanden.";
+            elements.leaderboardResults.appendChild(empty);
+            return;
+        }
+
+        const metricLabel = metricOptions.find((option) => option.value === filters.metric)?.label || "Zeit";
+        visible.forEach((entry, index) => {
+            const { run, metricMilliseconds } = entry;
+            const card = document.createElement("article");
+            card.className = "bwg-leaderboard-row";
+
+            const rank = document.createElement("span");
+            rank.className = "bwg-leaderboard-place";
+            rank.textContent = String(index + 1);
+
+            const details = document.createElement("div");
+            details.className = "bwg-leaderboard-details";
+            const heading = document.createElement("div");
+            heading.className = "bwg-leaderboard-row-heading";
+            const title = document.createElement("strong");
+            title.textContent = "Lauf · " + formatDate(run.date, { day: "numeric", month: "short", year: "numeric" });
+            const subtitle = document.createElement("span");
+            subtitle.textContent = metricLabel;
+            heading.append(title, subtitle);
+            details.appendChild(heading);
+            if (filters.metric !== "overall") {
+                const totalTime = document.createElement("small");
+                totalTime.className = "bwg-leaderboard-total";
+                totalTime.textContent = "Gesamtzeit inkl. Strafzeit: " + formatMilliseconds(run.resultMilliseconds);
+                details.appendChild(totalTime);
+            }
+
+            const chips = document.createElement("div");
+            chips.className = "bwg-leaderboard-chips";
+            (run.tags || []).forEach((tag) => {
+                const chip = document.createElement("span");
+                chip.className = "bwg-leaderboard-chip";
+                chip.textContent = tag.positionLabel
+                    ? tag.positionLabel + " · " + tag.label
+                    : tag.label;
+                chips.appendChild(chip);
+            });
+            (run.faults || []).forEach((fault) => {
+                const chip = document.createElement("span");
+                chip.className = "bwg-leaderboard-chip bwg-leaderboard-chip-error";
+                chip.textContent = fault.label;
+                chips.appendChild(chip);
+            });
+            if (run.legacyPenaltyMilliseconds > 0) {
+                const chip = document.createElement("span");
+                chip.className = "bwg-leaderboard-chip bwg-leaderboard-chip-error";
+                chip.textContent = "Zusätzliche Strafzeit";
+                chips.appendChild(chip);
+            }
+            if (chips.childElementCount) details.appendChild(chips);
+
+            const time = document.createElement("strong");
+            time.className = "bwg-leaderboard-time";
+            time.textContent = formatMilliseconds(metricMilliseconds);
+            card.append(rank, details, time);
+            elements.leaderboardResults.appendChild(card);
+        });
+    }
+
+    function renderLeaderboard() {
+        const filters = state.leaderboardFilters;
+        const metricOptions = getLeaderboardMetricOptions();
+        if (!metricOptions.some((option) => option.value === filters.metric)) filters.metric = "overall";
+
+        elements.leaderboardPeriod.value = filters.period;
+        elements.leaderboardMetric.replaceChildren();
+        metricOptions.forEach((option) => {
+            const item = document.createElement("option");
+            item.value = option.value;
+            item.textContent = option.label;
+            elements.leaderboardMetric.appendChild(item);
+        });
+        elements.leaderboardMetric.value = filters.metric;
+        elements.leaderboardLimit.value = filters.limit;
+        elements.leaderboardIncludeErrors.checked = filters.includeErrors;
+
+        elements.leaderboardRatingTags.replaceChildren(createMultiSelectDropdown({
+            options: getLeaderboardTagOptions("rating"),
+            selectedIds: filters.ratingIds,
+            placeholder: "Alle Wertungen",
+            emptyLabel: "Keine Wertungen vorhanden",
+            onChange: (selected) => {
+                filters.ratingIds = selected;
+                renderLeaderboardResults(metricOptions);
+            }
+        }));
+        elements.leaderboardSuctionTags.replaceChildren(createMultiSelectDropdown({
+            options: getLeaderboardTagOptions("suction"),
+            selectedIds: filters.suctionIds,
+            placeholder: "Alle Sauger",
+            emptyLabel: "Keine Sauger vorhanden",
+            onChange: (selected) => {
+                filters.suctionIds = selected;
+                renderLeaderboardResults(metricOptions);
+            }
+        }));
+        elements.leaderboardTeamTags.replaceChildren(createMultiSelectDropdown({
+            options: getLeaderboardTeamTagOptions(),
+            selectedIds: filters.teamTagKeys,
+            placeholder: "Alle Mannschafts-Tags",
+            emptyLabel: "Noch keine Mannschafts-Tags in Läufen",
+            onChange: (selected) => {
+                filters.teamTagKeys = selected;
+                renderLeaderboardResults(metricOptions);
+            }
+        }));
+        renderLeaderboardResults(metricOptions);
+    }
+
     function renderTagGroups() {
         const wizard = state.wizard;
         elements.tagGroups.replaceChildren();
@@ -733,6 +949,10 @@ export function initBwgTraining() {
         });
 
         const teamTags = activeTeamTags();
+        const teamHint = document.createElement("p");
+        teamHint.className = "bwg-field-hint";
+        teamHint.textContent = "Pro Position kann beim Lauf genau ein Tag ausgewählt werden.";
+        elements.tagGroups.appendChild(teamHint);
         activeTeamPositions().forEach((position) => {
             const section = document.createElement("section");
             section.className = "bwg-tag-group bwg-team-position";
@@ -740,13 +960,13 @@ export function initBwgTraining() {
             heading.textContent = position.label;
             const assignedTags = teamTags.filter((tag) => position.tagIds.includes(tag.id));
             const selectionKey = "team:" + position.id;
-            const dropdown = createMultiSelectDropdown({
+            const dropdown = createSingleSelectDropdown({
                 options: assignedTags,
-                selectedIds: wizard.selectedTagIds[selectionKey] || [],
-                placeholder: "Tags auswählen",
-                emptyLabel: "Keine Tags zugewiesen",
-                onChange: (selected) => { wizard.selectedTagIds[selectionKey] = selected; }
+                selectedId: (wizard.selectedTagIds[selectionKey] || [])[0] || "",
+                placeholder: "Ein Tag auswählen",
+                onChange: (selected) => { wizard.selectedTagIds[selectionKey] = selected ? [selected] : []; }
             });
+            dropdown.setAttribute("aria-label", position.label + " · Mannschafts-Tag");
             section.append(heading, dropdown);
             elements.tagGroups.appendChild(section);
         });
@@ -829,7 +1049,9 @@ export function initBwgTraining() {
             }
             const selectionKey = tag.groupId === "team" ? "team:" + tag.positionId : tag.groupId;
             if (!selectedTagIds[selectionKey]) selectedTagIds[selectionKey] = [];
-            selectedTagIds[selectionKey].push(tag.optionId);
+            if (tag.groupId !== "team" || !tag.positionId || selectedTagIds[selectionKey].length === 0) {
+                selectedTagIds[selectionKey].push(tag.optionId);
+            }
         });
         state.wizard = {
             id: existingRun?.id || null,
@@ -1281,6 +1503,36 @@ export function initBwgTraining() {
     });
     elements.addRunBtn.addEventListener("click", () => openWizard());
     elements.openSettingsBtn.addEventListener("click", openSettings);
+    elements.openLeaderboardBtn.addEventListener("click", () => showPane("leaderboard"));
+    elements.leaderboardBackBtn.addEventListener("click", () => showPane("calendar"));
+    elements.leaderboardPeriod.addEventListener("change", () => {
+        state.leaderboardFilters.period = elements.leaderboardPeriod.value;
+        renderLeaderboardResults(getLeaderboardMetricOptions());
+    });
+    elements.leaderboardMetric.addEventListener("change", () => {
+        state.leaderboardFilters.metric = elements.leaderboardMetric.value;
+        renderLeaderboardResults(getLeaderboardMetricOptions());
+    });
+    elements.leaderboardLimit.addEventListener("change", () => {
+        state.leaderboardFilters.limit = elements.leaderboardLimit.value;
+        renderLeaderboardResults(getLeaderboardMetricOptions());
+    });
+    elements.leaderboardIncludeErrors.addEventListener("change", () => {
+        state.leaderboardFilters.includeErrors = elements.leaderboardIncludeErrors.checked;
+        renderLeaderboardResults(getLeaderboardMetricOptions());
+    });
+    elements.resetLeaderboardFiltersBtn.addEventListener("click", () => {
+        state.leaderboardFilters = {
+            period: "all",
+            metric: "overall",
+            limit: "10",
+            ratingIds: [],
+            suctionIds: [],
+            teamTagKeys: [],
+            includeErrors: false
+        };
+        renderLeaderboard();
+    });
     elements.wizardCancelBtn.addEventListener("click", () => {
         state.wizard = null;
         showPane("calendar");
@@ -1375,7 +1627,8 @@ export function initBwgTraining() {
     })();
 
     [
-        elements.openSettingsBtn, elements.prevMonthBtn, elements.nextMonthBtn, elements.todayBtn,
+        elements.openSettingsBtn, elements.openLeaderboardBtn, elements.leaderboardBackBtn,
+        elements.resetLeaderboardFiltersBtn, elements.prevMonthBtn, elements.nextMonthBtn, elements.todayBtn,
         elements.addRunBtn, elements.wizardCancelBtn, elements.wizardPrevBtn, elements.wizardSkipBtn,
         elements.wizardNextBtn, elements.summaryBackBtn, elements.saveRunBtn,
         elements.settingsCancelBtn, elements.settingsDiscardBtn, elements.addSplitBtn,
