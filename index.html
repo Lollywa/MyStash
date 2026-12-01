@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="./css/app.css" />
     <link rel="stylesheet" href="./css/features/skyjo.css" />
     <link rel="stylesheet" href="./css/features/stopwatch.css" />
+    <link rel="stylesheet" href="./css/features/bwg-training.css" />
 </head>
 <body>
     <div class="app-shell">
@@ -39,7 +40,7 @@
             <section class="features-section" aria-labelledby="featuresTitle">
                 <div class="section-heading">
                     <h2 id="featuresTitle">Features</h2>
-                    <span class="feature-count"><span class="count-dot"></span> 3 verfügbar</span>
+                    <span class="feature-count"><span class="count-dot"></span> 4 verfügbar</span>
                 </div>
 
                 <div class="feature-grid">
@@ -87,6 +88,21 @@
                             <span class="feature-category">ZEITMESSUNG · STOPWATCH</span>
                             <span class="feature-title">Stoppuhr</span>
                             <span class="feature-description">Zeit auf die Millisekunde messen und Zwischenzeiten für jede Runde festhalten.</span>
+                        </span>
+                        <span class="feature-arrow" aria-hidden="true">→</span>
+                    </button>
+
+                    <button class="feature-card" id="openBwgTrainingBtn" type="button">
+                        <span class="feature-icon feature-icon-bwg" aria-hidden="true">
+                            <svg viewBox="0 0 48 48" fill="none">
+                                <path d="M7 39H41M11 33V14L24 7L37 14V33M18 33V25H30V33M18 17H30" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                                <path d="M24 7V2M20 2H28" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+                            </svg>
+                        </span>
+                        <span class="feature-content">
+                            <span class="feature-category">SPORT · BEWERBSGRUPPE</span>
+                            <span class="feature-title">Bewerbsgruppen Training</span>
+                            <span class="feature-description">Trainingstage planen, Läufe erfassen und Zwischenzeiten im Blick behalten.</span>
                         </span>
                         <span class="feature-arrow" aria-hidden="true">→</span>
                     </button>
@@ -281,6 +297,149 @@
                 </div>
             </div>
         </section>
+
+        <section id="bwgTrainingView" class="bwg-view hidden" aria-labelledby="bwgHeading">
+            <div class="bwg-page-heading">
+                <div>
+                    <p class="eyebrow">FEATURE 04 <span class="intro-separator">/</span> BEWERBSGRUPPEN</p>
+                    <h2 id="bwgHeading">Bewerbsgruppen Training</h2>
+                </div>
+                <div class="bwg-heading-actions">
+                    <span class="local-pill"><span></span> LOKAL · GESPEICHERT</span>
+                    <button id="bwgNewDayBtn" class="btn btn-primary" type="button">＋ Trainingstag</button>
+                </div>
+            </div>
+
+            <div class="bwg-layout">
+                <section class="bwg-panel bwg-calendar-panel" aria-labelledby="bwgCalendarTitle">
+                    <div class="bwg-section-heading">
+                        <div>
+                            <p class="bwg-step-label">TRAININGSÜBERSICHT</p>
+                            <h3 id="bwgCalendarTitle">Kalender</h3>
+                        </div>
+                        <div class="bwg-calendar-controls">
+                            <button id="bwgPrevMonthBtn" class="bwg-icon-action" type="button" aria-label="Vorheriger Monat">‹</button>
+                            <span id="bwgMonthLabel" class="bwg-month-label"></span>
+                            <button id="bwgNextMonthBtn" class="bwg-icon-action" type="button" aria-label="Nächster Monat">›</button>
+                            <button id="bwgTodayBtn" class="bwg-today-action" type="button">Heute</button>
+                        </div>
+                    </div>
+                    <div class="bwg-calendar-weekdays" aria-hidden="true">
+                        <span>MO</span><span>DI</span><span>MI</span><span>DO</span><span>FR</span><span>SA</span><span>SO</span>
+                    </div>
+                    <div id="bwgCalendarGrid" class="bwg-calendar-grid" aria-label="Trainingstage im Monatskalender"></div>
+                    <p class="bwg-calendar-legend"><span class="bwg-calendar-legend-dot"></span> Trainingstag gespeichert</p>
+                </section>
+
+                <section class="bwg-panel bwg-day-panel" aria-labelledby="bwgSelectedDayTitle">
+                    <div class="bwg-selected-heading">
+                        <p class="bwg-step-label">AUSGEWÄHLTER TAG</p>
+                        <h3 id="bwgSelectedDayTitle">Kein Trainingstag geplant</h3>
+                        <p id="bwgSelectedDayHint" class="bwg-selected-date"></p>
+                    </div>
+
+                    <div id="bwgDayEmptyState" class="bwg-empty-day">
+                        <p>Für diesen Tag ist noch kein Training gespeichert. Du kannst auch zukünftige Trainingstage bereits vormerken.</p>
+                        <button id="bwgStartDayBtn" class="btn btn-primary" type="button">Trainingstag anlegen</button>
+                    </div>
+
+                    <div id="bwgDayDetails" class="hidden">
+                        <div id="bwgDayMeta" class="bwg-day-meta"></div>
+                        <div class="bwg-day-actions">
+                            <button id="bwgAddRunBtn" class="btn btn-primary" type="button">＋ Lauf erfassen</button>
+                            <button id="bwgEditDayBtn" class="btn btn-secondary" type="button">Tag bearbeiten</button>
+                            <button id="bwgDeleteDayBtn" class="btn btn-secondary" type="button">Löschen</button>
+                        </div>
+
+                        <section id="bwgRunFormWrap" class="bwg-form-panel hidden">
+                            <h4 id="bwgRunFormTitle">Neuen Lauf erfassen</h4>
+                            <form id="bwgRunForm">
+                                <div class="bwg-form-grid">
+                                    <div class="bwg-field bwg-field-full">
+                                        <label for="bwgOverallInput">Gesamtzeit (Sekunden)</label>
+                                        <input id="bwgOverallInput" class="bwg-time-input bwg-time-input-large" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 42,80" required />
+                                        <span class="bwg-field-hint">Punkt oder Komma möglich · z. B. 42.8 oder 42,8</span>
+                                    </div>
+                                </div>
+                                <div class="bwg-split-fields">
+                                    <div class="bwg-field">
+                                        <label for="bwgSplitCoupling">Kupplung</label>
+                                        <input id="bwgSplitCoupling" class="bwg-time-input" data-split-id="coupling" type="text" inputmode="decimal" autocomplete="off" placeholder="Sekunden" />
+                                    </div>
+                                    <div class="bwg-field">
+                                        <label for="bwgSplitDistributor">Verteiler</label>
+                                        <input id="bwgSplitDistributor" class="bwg-time-input" data-split-id="distributor" type="text" inputmode="decimal" autocomplete="off" placeholder="Sekunden" />
+                                    </div>
+                                    <div class="bwg-field">
+                                        <label for="bwgSplitWater">Wasser am Strahlrohr</label>
+                                        <input id="bwgSplitWater" class="bwg-time-input" data-split-id="water" type="text" inputmode="decimal" autocomplete="off" placeholder="Sekunden" />
+                                    </div>
+                                    <div class="bwg-field">
+                                        <label for="bwgSplitFinish">Ziel</label>
+                                        <input id="bwgSplitFinish" class="bwg-time-input" data-split-id="finish" type="text" inputmode="decimal" autocomplete="off" placeholder="Sekunden" />
+                                    </div>
+                                </div>
+                                <div class="bwg-form-grid">
+                                    <div class="bwg-field">
+                                        <label for="bwgPenaltyInput">Strafzeit (Sekunden)</label>
+                                        <input id="bwgPenaltyInput" class="bwg-time-input" type="text" inputmode="decimal" autocomplete="off" placeholder="Optional" />
+                                    </div>
+                                    <div class="bwg-field">
+                                        <label for="bwgFaultPointsInput">Fehlerpunkte</label>
+                                        <input id="bwgFaultPointsInput" type="number" inputmode="numeric" min="0" step="1" placeholder="Optional" />
+                                    </div>
+                                    <div class="bwg-field bwg-field-full">
+                                        <label for="bwgRunNotesInput">Notiz zum Lauf</label>
+                                        <textarea id="bwgRunNotesInput" rows="2" placeholder="z. B. Fehler beim Kuppeln"></textarea>
+                                    </div>
+                                </div>
+                                <div class="bwg-form-actions">
+                                    <button id="bwgRunCancelBtn" class="btn btn-secondary" type="button">Abbrechen</button>
+                                    <button class="btn btn-primary" type="submit">Lauf speichern</button>
+                                </div>
+                                <p id="bwgRunFeedback" class="bwg-feedback" aria-live="polite"></p>
+                            </form>
+                        </section>
+
+                        <div class="bwg-runs-heading">
+                            <h4 id="bwgRunListTitle">Gespeicherte Läufe</h4>
+                            <span class="bwg-run-count"><span id="bwgRunCount">0</span> Läufe</span>
+                        </div>
+                        <div id="bwgRunList" class="bwg-run-list"></div>
+                    </div>
+
+                    <section id="bwgDayFormWrap" class="bwg-form-panel bwg-day-form-panel hidden">
+                        <h4 id="bwgDayFormTitle">Trainingstag anlegen</h4>
+                        <form id="bwgDayForm">
+                            <div class="bwg-form-grid">
+                                <div class="bwg-field">
+                                    <label for="bwgDayDateInput">Datum</label>
+                                    <input id="bwgDayDateInput" type="date" required />
+                                </div>
+                                <div class="bwg-field">
+                                    <label for="bwgDayFocusInput">Fokus / Übung</label>
+                                    <input id="bwgDayFocusInput" type="text" maxlength="80" placeholder="z. B. Löschangriff" />
+                                </div>
+                                <div class="bwg-field bwg-field-full">
+                                    <label for="bwgDayLocationInput">Ort</label>
+                                    <input id="bwgDayLocationInput" type="text" maxlength="100" placeholder="Trainingsplatz oder Ort" />
+                                </div>
+                                <div class="bwg-field bwg-field-full">
+                                    <label for="bwgDayNotesInput">Notizen</label>
+                                    <textarea id="bwgDayNotesInput" rows="3" placeholder="Ziele, Besetzung oder Hinweise"></textarea>
+                                </div>
+                            </div>
+                            <div class="bwg-form-actions">
+                                <button id="bwgDayCancelBtn" class="btn btn-secondary" type="button">Abbrechen</button>
+                                <button class="btn btn-primary" type="submit">Trainingstag speichern</button>
+                            </div>
+                            <p id="bwgDayFeedback" class="bwg-feedback" aria-live="polite"></p>
+                        </form>
+                    </section>
+                </section>
+            </div>
+        </section>
+
 
     </div>
 
