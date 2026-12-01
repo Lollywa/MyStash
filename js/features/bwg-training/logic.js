@@ -100,29 +100,99 @@ function normalizeTagGroups(value) {
     });
 }
 
-function normalizeTeamPositions(value, legacyTeamOptions = []) {
+function normalizeTeamSettings(sharedTagsValue, positionsValue, legacyTeamOptions = [], savedRuns = []) {
     const savedPositions = new Map(
-        (Array.isArray(value) ? value : [])
+        (Array.isArray(positionsValue) ? positionsValue : [])
             .filter((position) => position && typeof position.id === "string")
             .map((position) => [position.id, position])
     );
-    const legacyOptions = (Array.isArray(legacyTeamOptions) ? legacyTeamOptions : [])
-        .filter((option) => option && typeof option.id === "string" && typeof option.label === "string" && option.label.trim())
-        .map((option) => ({ id: option.id, label: option.label.trim() }));
+    const hasSharedCatalog = Array.isArray(sharedTagsValue);
+    const teamTags = [];
+    const tagsByLabel = new Map();
+    const usedIds = new Set();
+    const idMap = new Map();
 
-    return DEFAULT_TEAM_POSITIONS.map((defaultPosition) => {
+    function addTag(candidate) {
+        if (!candidate || typeof candidate.label !== "string" || !candidate.label.trim()) return null;
+        const label = candidate.label.trim();
+        const labelKey = label.toLocaleLowerCase("de-AT");
+        const existing = tagsByLabel.get(labelKey);
+        if (existing) {
+            if (typeof candidate.id === "string") idMap.set(candidate.id, existing.id);
+            return existing.id;
+        }
+
+        let id = typeof candidate.id === "string" && candidate.id.trim() ? candidate.id.trim() : "";
+        if (!id || usedIds.has(id)) {
+            const base = "team-tag-" + labelKey.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+                .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "team-tag";
+            id = base;
+            let suffix = 2;
+            while (usedIds.has(id)) id = base + "-" + suffix++;
+        }
+        const tag = { id, label };
+        teamTags.push(tag);
+        tagsByLabel.set(labelKey, tag);
+        usedIds.add(id);
+        if (typeof candidate.id === "string") idMap.set(candidate.id, id);
+        return id;
+    }
+
+    (hasSharedCatalog ? sharedTagsValue : []).forEach(addTag);
+
+    const legacyPositionOptions = (Array.isArray(positionsValue) ? positionsValue : [])
+        .flatMap((position) => Array.isArray(position?.options) ? position.options : []);
+    [...legacyPositionOptions, ...(Array.isArray(legacyTeamOptions) ? legacyTeamOptions : [])].forEach(addTag);
+
+    // In the old format, saved runs may reference tags that were already removed from
+    // the settings list. Keep those tags available so editing an old run remains lossless.
+    if (!hasSharedCatalog) {
+        (Array.isArray(savedRuns) ? savedRuns : []).forEach((run) => {
+            (Array.isArray(run?.tags) ? run.tags : [])
+                .filter((tag) => tag && tag.groupId === "team" && tag.positionId)
+                .forEach(addTag);
+        });
+    }
+
+    const legacyIds = (Array.isArray(legacyTeamOptions) ? legacyTeamOptions : [])
+        .map((option) => idMap.get(option?.id))
+        .filter(Boolean);
+
+    const teamPositions = DEFAULT_TEAM_POSITIONS.map((defaultPosition) => {
         const saved = savedPositions.get(defaultPosition.id);
-        const optionsSource = Array.isArray(saved?.options) ? saved.options : legacyOptions;
-        const options = optionsSource
-            .filter((option) => option && typeof option.id === "string"
-                && typeof option.label === "string" && option.label.trim())
-            .slice(0, 50)
-            .map((option) => ({ id: option.id, label: option.label.trim() }));
-        return { ...defaultPosition, options };
+        let tagIds = [];
+
+        if (Array.isArray(saved?.tagIds)) {
+            tagIds = saved.tagIds.map((id) => idMap.get(id) || id);
+        } else if (Array.isArray(saved?.options)) {
+            tagIds = saved.options.map((option) => idMap.get(option?.id) || addTag(option)).filter(Boolean);
+        } else {
+            // Previous generic "Mannschaft" tags were available to every fixed position.
+            tagIds = legacyIds;
+        }
+
+        if (!hasSharedCatalog) {
+            (Array.isArray(savedRuns) ? savedRuns : []).forEach((run) => {
+                (Array.isArray(run?.tags) ? run.tags : [])
+                    .filter((tag) => tag && tag.groupId === "team" && tag.positionId === defaultPosition.id)
+                    .forEach((tag) => {
+                        const id = idMap.get(tag.optionId) || addTag(tag);
+                        if (id) tagIds.push(id);
+                    });
+            });
+        }
+
+        const allowed = new Set(teamTags.map((tag) => tag.id));
+        return {
+            ...defaultPosition,
+            tagIds: Array.from(new Set(tagIds)).filter((id) => allowed.has(id))
+        };
     });
+
+    return { teamTags, teamPositions, idMap };
 }
 
-function normalizeRun(run) {
+function normalizeRun(run, teamTagIdMap = null) {
     if (!run || typeof run.id !== "string" || !isValidDateKey(run.date)
         || !Number.isSafeInteger(run.overallMilliseconds) || run.overallMilliseconds < 0) return null;
 
@@ -152,7 +222,8 @@ function normalizeRun(run) {
             .map((tag) => ({
                 groupId: tag.groupId,
                 groupLabel: typeof tag.groupLabel === "string" ? tag.groupLabel : tag.groupId,
-                optionId: tag.optionId,
+                optionId: tag.groupId === "team" && teamTagIdMap?.has(tag.optionId)
+                    ? teamTagIdMap.get(tag.optionId) : tag.optionId,
                 label: typeof tag.label === "string" ? tag.label : tag.optionId,
                 positionId: typeof tag.positionId === "string" ? tag.positionId : null,
                 positionLabel: typeof tag.positionLabel === "string" ? tag.positionLabel : null
@@ -239,17 +310,24 @@ export function normalizeTrainingData(raw) {
     const source = raw && typeof raw === "object" ? raw : {};
     const savedTeamGroup = (Array.isArray(source.settings?.tagGroups) ? source.settings.tagGroups : [])
         .find((group) => group && group.id === "team");
+    const teamSettings = normalizeTeamSettings(
+        source.settings?.teamTags,
+        source.settings?.teamPositions,
+        savedTeamGroup?.options || [],
+        source.runs || []
+    );
     const settings = {
         splitDefinitions: normalizeSplitDefinitions(source.settings?.splitDefinitions),
         faultDefinitions: normalizeFaultDefinitions(source.settings?.faultDefinitions),
         tagGroups: normalizeTagGroups(source.settings?.tagGroups),
-        teamPositions: normalizeTeamPositions(source.settings?.teamPositions, savedTeamGroup?.options || [])
+        teamTags: teamSettings.teamTags,
+        teamPositions: teamSettings.teamPositions
     };
 
     const version = Number(source.version || 0);
     if (![2, 3, 4].includes(version)) return migrateLegacyData(source, settings);
     const runs = (Array.isArray(source.runs) ? source.runs : [])
-        .map(normalizeRun)
+        .map((run) => normalizeRun(run, teamSettings.idMap))
         .filter(Boolean);
     return { version: 4, settings, runs };
 }
@@ -264,6 +342,7 @@ export function buildRun({
     faultDefinitions = [],
     tagGroups = DEFAULT_TAG_GROUPS,
     selectedTagIds = {},
+    teamTags = [],
     teamPositions = DEFAULT_TEAM_POSITIONS,
     legacyTeamTags = [],
     legacyPenaltyMilliseconds = 0,
@@ -335,13 +414,14 @@ export function buildRun({
     teamPositions.forEach((position) => {
         const selectedOptions = new Set(Array.isArray(selectedByGroup["team:" + position.id])
             ? selectedByGroup["team:" + position.id] : []);
-        position.options
-            .filter((option) => selectedOptions.has(option.id))
-            .forEach((option) => selectedTags.push({
+        const assignedTagIds = new Set(Array.isArray(position.tagIds) ? position.tagIds : []);
+        teamTags
+            .filter((tag) => assignedTagIds.has(tag.id) && selectedOptions.has(tag.id))
+            .forEach((tag) => selectedTags.push({
                 groupId: "team",
                 groupLabel: "Mannschaft",
-                optionId: option.id,
-                label: option.label,
+                optionId: tag.id,
+                label: tag.label,
                 positionId: position.id,
                 positionLabel: position.label
             }));
