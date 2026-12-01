@@ -17,12 +17,12 @@ export const DEFAULT_TEAM_POSITIONS = Object.freeze([
     { id: "gkd", label: "GKD" },
     { id: "me", label: "ME" },
     { id: "ma", label: "MA" },
-    { id: "01-atf", label: "01 (ATF)" },
-    { id: "02-atm", label: "02 (ATM)" },
-    { id: "03-wtf", label: "03 (WTF)" },
-    { id: "04-wtm", label: "04 (WTM)" },
-    { id: "05-stf", label: "05 (STF)" },
-    { id: "06-stm", label: "06 (STM)" }
+    { id: "01-atf", label: "01(ATF)" },
+    { id: "02-atm", label: "02(ATM)" },
+    { id: "03-wtf", label: "03(WTF)" },
+    { id: "04-wtm", label: "04(WTM)" },
+    { id: "05-stf", label: "05(STF)" },
+    { id: "06-stm", label: "06(STM)" }
 ]);
 
 export function parseSecondsToMilliseconds(value) {

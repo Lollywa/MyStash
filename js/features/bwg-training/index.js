@@ -215,6 +215,7 @@ export function initBwgTraining() {
         if (!session) {
             state.cloudReady = false;
             state.cloudUser = null;
+            elements.openSettingsBtn.disabled = true;
             elements.cloudSignedIn.classList.add("hidden");
             elements.cloudLoginForm.classList.toggle("hidden", !isSupabaseConfigured());
             if (!isSupabaseConfigured()) elements.cloudSetupNotice.classList.remove("hidden");
@@ -241,6 +242,7 @@ export function initBwgTraining() {
             state.runs = mergeById(normalizedRemote.runs, local.runs);
             state.cloudUser = session.user;
             state.cloudReady = true;
+            elements.openSettingsBtn.disabled = false;
 
             // Upload the existing browser data once, then remove the old local copy.
             // Remote rows take priority when the same run ID exists on both sides.
@@ -262,6 +264,7 @@ export function initBwgTraining() {
         } catch (error) {
             console.error("Bewerbsgruppen-Training: Cloud-Daten konnten nicht geladen werden:", error);
             state.cloudReady = false;
+            elements.openSettingsBtn.disabled = true;
             elements.cloudSignedIn.classList.add("hidden");
             elements.cloudLoginForm.classList.remove("hidden");
             setCloudStatus("Cloud-Verbindung fehlgeschlagen: " + (error.message || "Unbekannter Fehler"), true);
@@ -269,6 +272,7 @@ export function initBwgTraining() {
         }
     }
     function showPane(pane) {
+        if (!state.cloudReady && pane !== "locked") pane = "locked";
         state.pane = pane;
         elements.calendarPane.classList.toggle("hidden", pane !== "calendar");
         elements.wizardPane.classList.toggle("hidden", pane !== "wizard");
@@ -1307,6 +1311,7 @@ export function initBwgTraining() {
     ].forEach(addButtonHaptics);
 
     // No training runs are written to local storage anymore; it is read once for cloud migration only.
+    elements.openSettingsBtn.disabled = true;
     showPane("locked");
     return readLastActiveView();
 }
