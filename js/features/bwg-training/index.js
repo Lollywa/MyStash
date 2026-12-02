@@ -242,10 +242,10 @@ export function initBwgTraining() {
     function mergeSettings(remoteSettings, localSettings) {
         const primary = remoteSettings || localSettings;
         const mergeOptions = (a, b) => mergeById(a || [], b || []);
-        const mergeLegacyTagGroups = (group) => {
+        const mergedTagGroups = (primary.tagGroups || []).map((group) => {
             const localGroup = localSettings.tagGroups.find((item) => item.id === group.id);
             return { ...group, options: mergeOptions(group.options, localGroup?.options || []) };
-        };
+        });
         const mergedById = mergeOptions(
             remoteSettings?.teamTags || primary.teamTags || [],
             localSettings.teamTags || []
@@ -267,30 +267,51 @@ export function initBwgTraining() {
             teamTagIdMap.set(tag.id, tag.id);
         });
         const availableTeamTagIds = new Set(mergedTeamTags.map((tag) => tag.id));
-        const mapTagIds = (ids) => Array.from(new Set(ids
+        const mapTagIds = (ids) => Array.from(new Set((ids || [])
             .map((id) => teamTagIdMap.get(id) || id)))
             .filter((id) => availableTeamTagIds.has(id));
+
+        const mergedTeamPositions = DEFAULT_TEAM_POSITIONS.map((position) => {
+            const remotePosition = remoteSettings?.teamPositions?.find((item) => item.id === position.id)
+                || primary.teamPositions?.find((item) => item.id === position.id);
+            const localPosition = localSettings.teamPositions?.find((item) => item.id === position.id);
+            const remoteTagIds = Array.isArray(remotePosition?.tagIds)
+                ? remotePosition.tagIds : (remotePosition?.options || []).map((tag) => tag.id);
+            const localTagIds = Array.isArray(localPosition?.tagIds)
+                ? localPosition.tagIds : (localPosition?.options || []).map((tag) => tag.id);
+            return { ...position, tagIds: mapTagIds([...remoteTagIds, ...localTagIds]) };
+        });
+
+        const presetMap = new Map();
+        (remoteSettings?.teamPresets || primary.teamPresets || []).forEach((preset) => {
+            if (preset && typeof preset.ratingOptionId === "string") presetMap.set(preset.ratingOptionId, preset);
+        });
+        (localSettings.teamPresets || []).forEach((preset) => {
+            if (preset && typeof preset.ratingOptionId === "string" && !presetMap.has(preset.ratingOptionId)) {
+                presetMap.set(preset.ratingOptionId, preset);
+            }
+        });
+        const ratingOptions = mergedTagGroups.find((group) => group.id === "rating")?.options || [];
+        const mergedTeamPresets = ratingOptions.map((rating) => {
+            const source = presetMap.get(rating.id);
+            const positionTagIds = {};
+            mergedTeamPositions.forEach((position) => {
+                const candidate = source?.positionTagIds?.[position.id];
+                const canonicalId = candidate ? (teamTagIdMap.get(candidate) || candidate) : "";
+                if (canonicalId && position.tagIds.includes(canonicalId)) {
+                    positionTagIds[position.id] = canonicalId;
+                }
+            });
+            return { ratingOptionId: rating.id, positionTagIds };
+        });
 
         return {
             splitDefinitions: mergeOptions(primary.splitDefinitions, localSettings.splitDefinitions),
             faultDefinitions: mergeOptions(primary.faultDefinitions, localSettings.faultDefinitions),
-            tagGroups: (primary.tagGroups || []).map(mergeLegacyTagGroups),
+            tagGroups: mergedTagGroups,
             teamTags: mergedTeamTags,
-            teamPositions: DEFAULT_TEAM_POSITIONS.map((position) => {
-                const remotePosition = remoteSettings?.teamPositions?.find((item) => item.id === position.id)
-                    || primary.teamPositions?.find((item) => item.id === position.id);
-                const localPosition = localSettings.teamPositions?.find((item) => item.id === position.id);
-                const remoteTagIds = Array.isArray(remotePosition?.tagIds)
-                    ? remotePosition.tagIds
-                    : (remotePosition?.options || []).map((tag) => tag.id);
-                const localTagIds = Array.isArray(localPosition?.tagIds)
-                    ? localPosition.tagIds
-                    : (localPosition?.options || []).map((tag) => tag.id);
-                return {
-                    ...position,
-                    tagIds: mapTagIds([...remoteTagIds, ...localTagIds])
-                };
-            })
+            teamPositions: mergedTeamPositions,
+            teamPresets: mergedTeamPresets
         };
     }
 
