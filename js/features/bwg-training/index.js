@@ -1088,11 +1088,13 @@ export function initBwgTraining() {
             empty.textContent = "Für diese Filter sind keine Zwischenzeiten vorhanden.";
             elements.statisticsSplits.appendChild(empty);
         } else {
+            const wrapper = document.createElement("div");
+            wrapper.className = "bwg-stat-split-table-wrap";
             const table = document.createElement("div");
             table.className = "bwg-stat-split-table";
             const header = document.createElement("div");
             header.className = "bwg-stat-split-row bwg-stat-split-header";
-            ["Zwischenzeit", "Ø ab Start", "Ø Abschnitt", "Messungen"].forEach((value) => {
+            ["Zwischenzeit", "Ø ab Start", "Best ab Start", "Ø Abschnitt", "Best Abschnitt", "Messungen"].forEach((value) => {
                 const cell = document.createElement("span");
                 cell.textContent = value;
                 header.appendChild(cell);
@@ -1104,7 +1106,9 @@ export function initBwgTraining() {
                 [
                     split.label,
                     formatMilliseconds(split.averageRunningMilliseconds),
+                    formatMilliseconds(split.bestRunningMilliseconds),
                     formatMilliseconds(split.averageIntervalMilliseconds),
+                    formatMilliseconds(split.bestIntervalMilliseconds),
                     Math.max(split.runningCount, split.intervalCount) + " Läufe"
                 ].forEach((value) => {
                     const cell = document.createElement("span");
@@ -1113,7 +1117,8 @@ export function initBwgTraining() {
                 });
                 table.appendChild(row);
             });
-            elements.statisticsSplits.appendChild(table);
+            wrapper.appendChild(table);
+            elements.statisticsSplits.appendChild(wrapper);
         }
 
         elements.statisticsTrend.replaceChildren();
