@@ -305,8 +305,11 @@
                     <h2 id="bwgHeading">Bewerbsgruppen Training</h2>
                 </div>
                 <div class="bwg-heading-actions">
-                    <span id="bwgCloudBadge" class="local-pill"><span></span> CLOUD · NICHT VERBUNDEN</span>
+                    <span id="bwgCloudBadge" class="bwg-cloud-mini" title="Cloud-Synchronisierung"><span></span> CLOUD</span>
                     <div class="bwg-heading-action-buttons">
+                        <button id="bwgCalendarHomeBtn" class="btn btn-secondary bwg-feature-action" type="button" aria-current="page">
+                            <span aria-hidden="true">⌂</span> Kalender
+                        </button>
                         <button id="bwgOpenLeaderboardBtn" class="btn btn-secondary bwg-feature-action" type="button">
                             <span aria-hidden="true">↗</span> Bestenliste
                         </button>
@@ -691,6 +694,13 @@
                     </div>
                     <p class="bwg-field-hint">Wähle für jede feste Position die passenden Tags aus. Eine Zuweisung kann bei mehreren Positionen verwendet werden.</p>
                     <div id="bwgTeamPositionSettingsRows" class="bwg-team-position-settings-list"></div>
+                </div>
+                <div class="bwg-settings-section">
+                    <div class="bwg-settings-title-row">
+                        <div><p class="bwg-step-label">07 · WERTUNGS-PRESETS</p><h4>Automatische Mannschafts-Vorlagen</h4></div>
+                    </div>
+                    <p class="bwg-field-hint">Lege für jede Wertung fest, welcher Mannschafts-Tag standardmäßig zu den Positionen gehört. Wird diese Wertung beim Speichern eines Laufs ausgewählt, kann die passende Vorlage automatisch übernommen werden.</p>
+                    <div id="bwgTeamPresetSettingsRows" class="bwg-team-preset-settings-list"></div>
                 </div>
 
                 <p id="bwgSettingsFeedback" class="bwg-feedback" aria-live="polite"></p>
