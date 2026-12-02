@@ -909,3 +909,67 @@
     .bwg-export-create-row .btn { width: 100%; }
     .bwg-export-result-actions { flex-direction: column; }
 }
+
+
+/* Full-width, touch-friendly Feature 04 navigation on mobile */
+@media (max-width: 760px) {
+    .bwg-view .bwg-page-heading {
+        align-items: stretch;
+        flex-direction: column;
+    }
+    .bwg-heading-actions {
+        width: 100%;
+        align-items: stretch;
+        justify-items: stretch;
+    }
+    .bwg-heading-actions .bwg-cloud-mini {
+        justify-self: start;
+    }
+    .bwg-heading-action-buttons {
+        display: grid;
+        width: 100%;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: stretch;
+        justify-content: stretch;
+        gap: 8px;
+    }
+    .bwg-heading-action-buttons .bwg-feature-action {
+        width: 100%;
+        min-width: 0;
+        min-height: 44px;
+        justify-content: center;
+        padding-inline: 8px;
+    }
+}
+
+/* Landscape phones: use three evenly distributed columns instead of narrow rows. */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 1000px) {
+    .bwg-view .bwg-page-heading {
+        align-items: stretch;
+        flex-direction: column;
+    }
+    .bwg-heading-actions {
+        width: 100%;
+        align-items: stretch;
+        justify-items: stretch;
+    }
+    .bwg-heading-actions .bwg-cloud-mini {
+        justify-self: start;
+    }
+    .bwg-heading-action-buttons {
+        display: grid;
+        width: 100%;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        align-items: stretch;
+        justify-content: stretch;
+        gap: 8px;
+    }
+    .bwg-heading-action-buttons .bwg-feature-action {
+        width: 100%;
+        min-width: 0;
+        min-height: 42px;
+        justify-content: center;
+        padding: 8px 10px;
+        font-size: .72rem;
+    }
+}
