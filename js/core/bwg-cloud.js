@@ -32,15 +32,15 @@ export async function sendBwgMagicLink(client, email) {
     });
 }
 
-export async function loadBwgCloudData(client, userId) {
+export async function loadBwgCloudData(client, workspaceId) {
     const [settingsResponse, runsResponse] = await Promise.all([
         client.from("bwg_training_settings")
             .select("payload")
-            .eq("user_id", userId)
+            .eq("user_id", workspaceId)
             .maybeSingle(),
         client.from("bwg_training_runs")
             .select("id,payload,run_date,updated_at")
-            .eq("user_id", userId)
+            .eq("user_id", workspaceId)
             .order("run_date", { ascending: true })
     ]);
     if (settingsResponse.error) throw settingsResponse.error;
@@ -51,9 +51,9 @@ export async function loadBwgCloudData(client, userId) {
     };
 }
 
-export async function saveBwgCloudData(client, userId, data) {
+export async function saveBwgCloudData(client, workspaceId, data) {
     const settingsResult = await client.from("bwg_training_settings").upsert({
-        user_id: userId,
+        user_id: workspaceId,
         payload: data.settings,
         updated_at: new Date().toISOString()
     }, { onConflict: "user_id" });
@@ -61,7 +61,7 @@ export async function saveBwgCloudData(client, userId, data) {
 
     if (data.runs.length) {
         const rows = data.runs.map((run) => ({
-            user_id: userId,
+            user_id: workspaceId,
             id: run.id,
             run_date: run.date,
             payload: run,
@@ -74,10 +74,10 @@ export async function saveBwgCloudData(client, userId, data) {
     }
 }
 
-export async function deleteBwgCloudRun(client, userId, runId) {
+export async function deleteBwgCloudRun(client, workspaceId, runId) {
     const result = await client.from("bwg_training_runs")
         .delete()
-        .eq("user_id", userId)
+        .eq("user_id", workspaceId)
         .eq("id", runId);
     if (result.error) throw result.error;
 }
@@ -85,3 +85,19 @@ export async function deleteBwgCloudRun(client, userId, runId) {
 export async function signOutBwgCloud(client) {
     return client.auth.signOut();
 }
+
+/** Verifies the group code server-side and refreshes the session with its workspace claim. */
+export async function verifyBwgGroupCode(client, code) {
+    const { error } = await client.functions.invoke("verify-bwg-group-code", {
+        body: { code }
+    });
+    if (error) throw error;
+
+    const { data, error: refreshError } = await client.auth.refreshSession();
+    if (refreshError) throw refreshError;
+    if (!data.session?.user?.app_metadata?.bwg_workspace_id) {
+        throw new Error("Die Gruppenfreigabe konnte nicht auf die Sitzung übernommen werden. Bitte erneut versuchen.");
+    }
+    return data.session;
+}
+

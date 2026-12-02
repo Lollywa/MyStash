@@ -5,8 +5,7 @@ import {
     loadBwgCloudData,
     saveBwgCloudData,
     deleteBwgCloudRun,
-    sendBwgMagicLink,
-    signOutBwgCloud
+    verifyBwgGroupCode
 } from "../../core/bwg-cloud.js";
 import {
     STORAGE_KEY,
@@ -65,15 +64,15 @@ export function initBwgTraining() {
         view: get("bwgTrainingView"),
         databasePanel: get("bwgDatabasePanel"),
         cloudSetupNotice: get("bwgCloudSetupNotice"),
-        cloudLoginForm: get("bwgCloudLoginForm"),
-        cloudEmailInput: get("bwgCloudEmailInput"),
-        cloudSignedIn: get("bwgCloudSignedIn"),
-        cloudUserEmail: get("bwgCloudUserEmail"),
-        cloudSignOutBtn: get("bwgCloudSignOutBtn"),
+        groupCodeForm: get("bwgGroupCodeForm"),
+        groupCodeInput: get("bwgGroupCodeInput"),
+        groupCodeSubmitBtn: get("bwgGroupCodeSubmitBtn"),
         cloudStatus: get("bwgCloudStatus"),
         cloudBadge: get("bwgCloudBadge"),
         storageFeedback: get("bwgStorageFeedback"),
         calendarPane: get("bwgCalendarPane"),
+        calendarDisclosure: get("bwgCalendarDisclosure"),
+        calendarCurrentDate: get("bwgCalendarCurrentDate"),
         wizardPane: get("bwgWizardPane"),
         settingsPane: get("bwgSettingsPane"),
         leaderboardPane: get("bwgLeaderboardPane"),
@@ -175,6 +174,9 @@ export function initBwgTraining() {
         runs: restored.runs,
         cloudClient: null,
         cloudUser: null,
+        cloudWorkspaceId: null,
+        cloudLoadingWorkspaceId: null,
+        cloudLoadPromise: null,
         cloudReady: false,
         syncQueue: Promise.resolve(),
         selectedDate: localDateKey(),
@@ -210,8 +212,8 @@ export function initBwgTraining() {
     }
 
     function persist() {
-        if (!state.cloudReady || !state.cloudClient || !state.cloudUser) {
-            setCloudStatus("Keine aktive Cloud-Verbindung. Bitte erneut anmelden.", true);
+        if (!state.cloudReady || !state.cloudClient || !state.cloudWorkspaceId) {
+            setCloudStatus("Kein aktiver Gruppen-Zugang. Bitte Gruppencode prüfen.", true);
             return Promise.resolve(false);
         }
         const snapshot = JSON.parse(JSON.stringify({
@@ -219,10 +221,10 @@ export function initBwgTraining() {
             runs: state.runs
         }));
         const client = state.cloudClient;
-        const userId = state.cloudUser.id;
-        setCloudStatus("Synchronisiere mit der Cloud …");
+        const workspaceId = state.cloudWorkspaceId;
+        setCloudStatus("Synchronisiere mit der Gruppe …");
         state.syncQueue = state.syncQueue.catch(() => {}).then(async () => {
-            await saveBwgCloudData(client, userId, snapshot);
+            await saveBwgCloudData(client, workspaceId, snapshot);
             setCloudStatus("Alle Änderungen in der Cloud gespeichert.");
             return true;
         }).catch((error) => {
@@ -328,73 +330,93 @@ export function initBwgTraining() {
         if (!session) {
             state.cloudReady = false;
             state.cloudUser = null;
+            state.cloudWorkspaceId = null;
+            state.cloudLoadingWorkspaceId = null;
+            state.cloudLoadPromise = null;
             elements.databasePanel.classList.remove("hidden");
-            elements.openSettingsBtn.disabled = true;
-            elements.calendarHomeBtn.disabled = true;
-            elements.openLeaderboardBtn.disabled = true;
-            elements.openStatisticsBtn.disabled = true;
-            elements.cloudSignedIn.classList.add("hidden");
-            elements.cloudLoginForm.classList.toggle("hidden", !isSupabaseConfigured());
-            if (!isSupabaseConfigured()) elements.cloudSetupNotice.classList.remove("hidden");
+            elements.cloudSetupNotice.classList.toggle("hidden", isSupabaseConfigured());
+            elements.groupCodeForm.classList.toggle("hidden", !isSupabaseConfigured());
             if (elements.cloudBadge) elements.cloudBadge.dataset.state = "offline";
-            setCloudStatus(isSupabaseConfigured() ? "Bitte mit deiner E-Mail-Adresse anmelden." : "Die Supabase-Verbindung ist noch nicht konfiguriert.");
+            setCloudStatus(isSupabaseConfigured()
+                ? "Gruppensitzung wird vorbereitet. Danach kannst du den Gruppencode eingeben."
+                : "Die Supabase-Verbindung ist noch nicht konfiguriert.", !isSupabaseConfigured());
             showPane("locked");
             return;
         }
 
-        if (state.cloudReady && state.cloudUser?.id === session.user.id) return;
-        state.cloudReady = false;
-        setCloudStatus("Lade Trainingsdaten aus der Cloud …");
-        try {
-            const remote = await loadBwgCloudData(state.cloudClient, session.user.id);
-            const localRaw = window.localStorage.getItem(STORAGE_KEY);
-            const local = readStoredData();
-            const normalizedRemote = normalizeTrainingData({
-                version: 4,
-                settings: remote.settings || local.settings,
-                runs: remote.runs
-            });
-
-            state.settings = mergeSettings(normalizedRemote.settings, local.settings);
-            state.runs = mergeById(normalizedRemote.runs, local.runs);
-            state.cloudUser = session.user;
-            state.cloudReady = true;
-            elements.databasePanel.classList.add("hidden");
-            elements.openSettingsBtn.disabled = false;
-            elements.calendarHomeBtn.disabled = false;
-            elements.openLeaderboardBtn.disabled = false;
-            elements.openStatisticsBtn.disabled = false;
-
-            // Upload the existing browser data once, then remove the old local copy.
-            // Remote rows take priority when the same run ID exists on both sides.
-            if (localRaw || !remote.settings) {
-                const saved = await persist();
-                if (!saved) throw new Error("Die vorhandenen Daten konnten nicht vollständig in die Cloud übertragen werden.");
-                if (localRaw) window.localStorage.removeItem(STORAGE_KEY);
-            }
-
-            elements.cloudSetupNotice.classList.add("hidden");
-            elements.cloudLoginForm.classList.add("hidden");
-            elements.cloudSignedIn.classList.remove("hidden");
-            elements.cloudUserEmail.textContent = session.user.email || "Angemeldet";
-            if (elements.cloudBadge) elements.cloudBadge.dataset.state = "online";
-            showPane("calendar");
-            setCloudStatus(localRaw
-                ? "Vorhandene lokale Läufe wurden mit dem Cloud-Speicher zusammengeführt."
-                : "Cloud verbunden. Deine Trainingsdaten sind auf diesem Gerät geladen.");
-        } catch (error) {
-            console.error("Bewerbsgruppen-Training: Cloud-Daten konnten nicht geladen werden:", error);
+        const workspaceId = session.user?.app_metadata?.bwg_workspace_id;
+        if (typeof workspaceId !== "string" || !workspaceId) {
             state.cloudReady = false;
+            state.cloudUser = session.user;
+            state.cloudWorkspaceId = null;
             elements.databasePanel.classList.remove("hidden");
-            elements.openSettingsBtn.disabled = true;
-            elements.calendarHomeBtn.disabled = true;
-            elements.openLeaderboardBtn.disabled = true;
-            elements.openStatisticsBtn.disabled = true;
-            elements.cloudSignedIn.classList.add("hidden");
-            elements.cloudLoginForm.classList.remove("hidden");
-            setCloudStatus("Cloud-Verbindung fehlgeschlagen: " + (error.message || "Unbekannter Fehler"), true);
+            elements.cloudSetupNotice.classList.add("hidden");
+            elements.groupCodeForm.classList.remove("hidden");
+            if (elements.cloudBadge) elements.cloudBadge.dataset.state = "offline";
+            setCloudStatus("Bitte Gruppencode eingeben, um auf die gemeinsamen Trainingsdaten zuzugreifen.");
             showPane("locked");
+            return;
         }
+
+        if (state.cloudReady && state.cloudWorkspaceId === workspaceId) return;
+        if (state.cloudLoadingWorkspaceId === workspaceId && state.cloudLoadPromise) {
+            await state.cloudLoadPromise;
+            return;
+        }
+
+        state.cloudReady = false;
+        state.cloudLoadingWorkspaceId = workspaceId;
+        setCloudStatus("Lade gemeinsame Trainingsdaten …");
+
+        const loadPromise = (async () => {
+            try {
+                const remote = await loadBwgCloudData(state.cloudClient, workspaceId);
+                const localRaw = window.localStorage.getItem(STORAGE_KEY);
+                const local = readStoredData();
+                const normalizedRemote = normalizeTrainingData({
+                    version: 4,
+                    settings: remote.settings || local.settings,
+                    runs: remote.runs
+                });
+
+                state.settings = mergeSettings(normalizedRemote.settings, local.settings);
+                state.runs = mergeById(normalizedRemote.runs, local.runs);
+                state.cloudUser = session.user;
+                state.cloudWorkspaceId = workspaceId;
+                state.cloudReady = true;
+
+                // Upload an old browser-only copy once, then remove it after the cloud save succeeds.
+                if (localRaw || !remote.settings) {
+                    const saved = await persist();
+                    if (!saved) throw new Error("Die vorhandenen Daten konnten nicht vollständig in die Gruppe übertragen werden.");
+                    if (localRaw) window.localStorage.removeItem(STORAGE_KEY);
+                }
+
+                elements.databasePanel.classList.add("hidden");
+                elements.cloudSetupNotice.classList.add("hidden");
+                elements.groupCodeForm.classList.add("hidden");
+                if (elements.cloudBadge) elements.cloudBadge.dataset.state = "online";
+                showPane("calendar");
+                setCloudStatus(localRaw
+                    ? "Vorhandene lokale Läufe wurden mit den Gruppen-Daten zusammengeführt."
+                    : "Gruppen-Zugang aktiv. Die Trainingsdaten sind synchronisiert.");
+            } catch (error) {
+                console.error("Bewerbsgruppen-Training: Gruppendaten konnten nicht geladen werden:", error);
+                state.cloudReady = false;
+                state.cloudWorkspaceId = null;
+                elements.databasePanel.classList.remove("hidden");
+                elements.groupCodeForm.classList.remove("hidden");
+                if (elements.cloudBadge) elements.cloudBadge.dataset.state = "error";
+                setCloudStatus("Gruppen-Verbindung fehlgeschlagen: " + (error.message || "Unbekannter Fehler"), true);
+                showPane("locked");
+            } finally {
+                if (state.cloudLoadingWorkspaceId === workspaceId) state.cloudLoadingWorkspaceId = null;
+            }
+        })();
+
+        state.cloudLoadPromise = loadPromise;
+        await loadPromise;
+        if (state.cloudLoadPromise === loadPromise) state.cloudLoadPromise = null;
     }
     function showPane(pane) {
         if (!state.cloudReady && pane !== "locked") pane = "locked";
@@ -427,6 +449,7 @@ export function initBwgTraining() {
             return;
         }
         if (pane === "calendar") {
+            elements.calendarDisclosure.open = false;
             renderCalendar();
             renderSelectedDay();
         } else if (pane === "leaderboard") {
@@ -483,6 +506,7 @@ export function initBwgTraining() {
                 state.selectedDate = key;
                 state.viewYear = date.getFullYear();
                 state.viewMonth = date.getMonth();
+                elements.calendarDisclosure.open = false;
                 renderCalendar();
                 renderSelectedDay();
             });
@@ -492,6 +516,7 @@ export function initBwgTraining() {
 
     function renderSelectedDay() {
         const runs = sortRunsForDate(state.runs, state.selectedDate);
+        elements.calendarCurrentDate.textContent = formatDate(state.selectedDate, { day: "numeric", month: "short", year: "numeric" });
         elements.selectedDayTitle.textContent = formatDate(state.selectedDate, { weekday: "long", day: "numeric", month: "long" });
         elements.selectedDayHint.textContent = `${runs.length} ${runs.length === 1 ? "Lauf" : "Läufe"} gespeichert`;
         elements.runCount.textContent = String(runs.length);
@@ -1506,7 +1531,7 @@ export function initBwgTraining() {
         if (!run) return;
         if (typeof window.confirm === "function" && !window.confirm("Diesen Lauf wirklich löschen?")) return;
         try {
-            await deleteBwgCloudRun(state.cloudClient, state.cloudUser.id, runId);
+            await deleteBwgCloudRun(state.cloudClient, state.cloudWorkspaceId, runId);
         } catch (error) {
             setCloudStatus("Lauf konnte nicht aus der Cloud gelöscht werden: " + error.message, true);
             return;
@@ -1900,6 +1925,7 @@ export function initBwgTraining() {
     });
     elements.todayBtn.addEventListener("click", () => {
         const today = new Date();
+        elements.calendarDisclosure.open = false;
         state.selectedDate = localDateKey(today);
         state.viewYear = today.getFullYear();
         state.viewMonth = today.getMonth();
@@ -2004,39 +2030,43 @@ export function initBwgTraining() {
     });
     elements.saveSettingsBtn.addEventListener("click", saveSettings);
 
-    elements.cloudLoginForm.addEventListener("submit", async (event) => {
+    elements.groupCodeForm.addEventListener("submit", async (event) => {
         event.preventDefault();
-        const email = elements.cloudEmailInput.value.trim();
-        if (!email) {
-            setCloudStatus("Bitte eine E-Mail-Adresse eingeben.", true);
+        const code = elements.groupCodeInput.value.trim();
+        if (!code) {
+            setCloudStatus("Bitte den Gruppencode eingeben.", true);
             return;
         }
-        setCloudStatus("Anmeldelink wird gesendet …");
-        const { error } = await sendBwgMagicLink(state.cloudClient, email);
-        if (error) {
-            setCloudStatus("Anmeldelink konnte nicht gesendet werden: " + error.message, true);
-            return;
+        elements.groupCodeSubmitBtn.disabled = true;
+        setCloudStatus("Prüfe Gruppencode …");
+        try {
+            const session = await verifyBwgGroupCode(state.cloudClient, code);
+            elements.groupCodeInput.value = "";
+            await applyCloudSession(session);
+            if (!state.cloudReady) {
+                throw new Error("Die Gruppensitzung konnte nicht geladen werden. Bitte erneut versuchen.");
+            }
+        } catch (error) {
+            console.warn("Gruppencode konnte nicht bestätigt werden:", error?.message || "unknown error");
+            setCloudStatus(error?.message === "Edge Function returned a non-2xx status code"
+                ? "Gruppencode nicht korrekt oder zu viele Versuche. Bitte Eingabe prüfen."
+                : (error?.message || "Gruppencode konnte nicht geprüft werden."), true);
+        } finally {
+            elements.groupCodeSubmitBtn.disabled = false;
         }
-        setCloudStatus("Anmeldelink wurde gesendet. Öffne die E-Mail auf diesem Gerät und bestätige die Anmeldung.");
-        elements.cloudLoginForm.reset();
-    });
-
-    elements.cloudSignOutBtn.addEventListener("click", async () => {
-        const { error } = await signOutBwgCloud(state.cloudClient);
-        if (error) setCloudStatus("Abmelden fehlgeschlagen: " + error.message, true);
     });
 
     // Start the database connection without blocking the other MyStash features.
     (async () => {
         if (!isSupabaseConfigured()) {
             elements.cloudSetupNotice.classList.remove("hidden");
-            elements.cloudLoginForm.classList.add("hidden");
+            elements.groupCodeForm.classList.add("hidden");
             setCloudStatus("Supabase ist noch nicht eingerichtet. URL und Publishable Key in js/core/cloud-config.js eintragen.", true);
             showPane("locked");
             return;
         }
         elements.cloudSetupNotice.classList.add("hidden");
-        elements.cloudLoginForm.classList.add("hidden");
+        elements.groupCodeForm.classList.add("hidden");
         try {
             state.cloudClient = await createBwgCloudClient();
             state.cloudClient.auth.onAuthStateChange((_event, session) => {
@@ -2044,10 +2074,23 @@ export function initBwgTraining() {
             });
             const { data, error } = await state.cloudClient.auth.getSession();
             if (error) throw error;
-            await applyCloudSession(data.session);
+            if (data.session) {
+                await applyCloudSession(data.session);
+            } else {
+                setCloudStatus("Erstelle eine sichere Gerätesitzung …");
+                const { data: anonymousData, error: anonymousError } = await state.cloudClient.auth.signInAnonymously();
+                if (anonymousError) {
+                    elements.databasePanel.classList.remove("hidden");
+                    elements.groupCodeForm.classList.remove("hidden");
+                    setCloudStatus("Anonyme Anmeldung ist in Supabase noch nicht aktiviert. Bitte unter Authentication → Sign In / Providers → Anonymous einschalten. Danach diese Seite neu laden.", true);
+                    showPane("locked");
+                    return;
+                }
+                await applyCloudSession(anonymousData.session);
+            }
         } catch (error) {
-            elements.cloudLoginForm.classList.add("hidden");
-            setCloudStatus("Cloud-Verbindung konnte nicht gestartet werden: " + error.message, true);
+            elements.groupCodeForm.classList.remove("hidden");
+            setCloudStatus("Gruppen-Verbindung konnte nicht gestartet werden: " + error.message, true);
             showPane("locked");
         }
     })();
@@ -2060,7 +2103,7 @@ export function initBwgTraining() {
         elements.wizardNextBtn, elements.summaryBackBtn, elements.saveRunBtn,
         elements.settingsCancelBtn, elements.settingsDiscardBtn, elements.addSplitBtn,
         elements.addFaultBtn, elements.saveSettingsBtn, elements.addTeamTagBtn,
-        elements.cloudSignOutBtn,
+        elements.groupCodeSubmitBtn,
         ...Object.values(elements.addTagOptionBtns)
     ].forEach(addButtonHaptics);
 
