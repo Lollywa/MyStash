@@ -1,33 +1,35 @@
 import { addButtonHaptics } from "./haptics.js";
+import { FEATURE_SETTINGS_STORAGE_KEY, getFeatureSettings } from "./developer-tools.js";
 
-const ACTIVE_VIEW_KEY = "mystash:active-view";
+const FEATURE_NAV = [
+    { key: "ttt", buttonId: "openTttBtn", viewId: "tttView" },
+    { key: "skyjo", buttonId: "openSkyjoBtn", viewId: "skyjoView" },
+    { key: "stopwatch", buttonId: "openStopwatchBtn", viewId: "stopwatchView" },
+    { key: "bwg-training", buttonId: "openBwgTrainingBtn", viewId: "bwgTrainingView" }
+];
 
 function persistActiveView(view) {
     try {
-        window.localStorage.setItem(ACTIVE_VIEW_KEY, view);
+        window.localStorage.setItem("mystash:active-view", view);
     } catch (error) {
         console.warn("Ansicht konnte nicht gespeichert werden:", error);
     }
 }
 
-/** Initialisiert die Navigation zwischen Feature-Übersicht und den Features. */
-export function initNavigation(restoreSkyjo = false, restoreStopwatch = false, restoreBwgTraining = false) {
+/** Initialisiert die Navigation. MyStash startet absichtlich immer in der Feature-Übersicht. */
+export function initNavigation() {
     const lobbyView = document.getElementById("lobbyView");
-    const tttView = document.getElementById("tttView");
-    const skyjoView = document.getElementById("skyjoView");
-    const stopwatchView = document.getElementById("stopwatchView");
-    const bwgTrainingView = document.getElementById("bwgTrainingView");
     const backBtn = document.getElementById("backBtn");
-    const openTttBtn = document.getElementById("openTttBtn");
-    const openSkyjoBtn = document.getElementById("openSkyjoBtn");
-    const openStopwatchBtn = document.getElementById("openStopwatchBtn");
-    const openBwgTrainingBtn = document.getElementById("openBwgTrainingBtn");
+    const featureCount = document.getElementById("featureCount");
+    const emptyState = document.getElementById("featureEmptyState");
+
+    FEATURE_NAV.forEach((feature) => {
+        feature.button = document.getElementById(feature.buttonId);
+        feature.view = document.getElementById(feature.viewId);
+    });
 
     function hideAllFeatureViews() {
-        tttView.classList.add("hidden");
-        skyjoView.classList.add("hidden");
-        stopwatchView.classList.add("hidden");
-        bwgTrainingView.classList.add("hidden");
+        FEATURE_NAV.forEach(({ view }) => view?.classList.add("hidden"));
     }
 
     function showLobby() {
@@ -37,47 +39,47 @@ export function initNavigation(restoreSkyjo = false, restoreStopwatch = false, r
         persistActiveView("lobby");
     }
 
-    function showTicTacToe() {
+    function showFeature(featureKey) {
+        const feature = FEATURE_NAV.find((entry) => entry.key === featureKey);
+        if (!feature || !getFeatureSettings()[featureKey]) {
+            showLobby();
+            return;
+        }
         lobbyView.classList.add("hidden");
         hideAllFeatureViews();
-        tttView.classList.remove("hidden");
+        feature.view.classList.remove("hidden");
         backBtn.classList.remove("hidden");
-        persistActiveView("ttt");
+        persistActiveView(featureKey);
     }
 
-    function showSkyjo() {
-        lobbyView.classList.add("hidden");
-        hideAllFeatureViews();
-        skyjoView.classList.remove("hidden");
-        backBtn.classList.remove("hidden");
-        persistActiveView("skyjo");
+    function refreshFeatureVisibility() {
+        const settings = getFeatureSettings();
+        const availableCount = FEATURE_NAV.filter(({ key }) => settings[key]).length;
+
+        FEATURE_NAV.forEach(({ key, button }) => {
+            if (button) button.classList.toggle("hidden", !settings[key]);
+        });
+        if (featureCount) {
+            featureCount.innerHTML = `<span class="count-dot"></span> ${availableCount} verfügbar`;
+        }
+        emptyState?.classList.toggle("hidden", availableCount > 0);
+
+        const activeFeature = FEATURE_NAV.find(({ view }) => view && !view.classList.contains("hidden"));
+        if (activeFeature && !settings[activeFeature.key]) showLobby();
     }
 
-    function showStopwatch() {
-        lobbyView.classList.add("hidden");
-        hideAllFeatureViews();
-        stopwatchView.classList.remove("hidden");
-        backBtn.classList.remove("hidden");
-        persistActiveView("stopwatch");
-    }
-
-    function showBwgTraining() {
-        lobbyView.classList.add("hidden");
-        hideAllFeatureViews();
-        bwgTrainingView.classList.remove("hidden");
-        backBtn.classList.remove("hidden");
-        persistActiveView("bwg-training");
-    }
-
-    [openTttBtn, openSkyjoBtn, openStopwatchBtn, openBwgTrainingBtn, backBtn].forEach(addButtonHaptics);
-    openTttBtn.addEventListener("click", showTicTacToe);
-    openSkyjoBtn.addEventListener("click", showSkyjo);
-    openStopwatchBtn.addEventListener("click", showStopwatch);
-    openBwgTrainingBtn.addEventListener("click", showBwgTraining);
+    FEATURE_NAV.forEach(({ key, button }) => {
+        addButtonHaptics(button);
+        button?.addEventListener("click", () => showFeature(key));
+    });
+    addButtonHaptics(backBtn);
     backBtn.addEventListener("click", showLobby);
 
-    if (restoreStopwatch) showStopwatch();
-    else if (restoreSkyjo) showSkyjo();
-    else if (restoreBwgTraining) showBwgTraining();
-    else showLobby();
+    document.addEventListener("mystash:feature-visibility-change", refreshFeatureVisibility);
+    window.addEventListener("storage", (event) => {
+        if (event.key === FEATURE_SETTINGS_STORAGE_KEY) refreshFeatureVisibility();
+    });
+
+    refreshFeatureVisibility();
+    showLobby();
 }

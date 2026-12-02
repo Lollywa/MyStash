@@ -4,16 +4,16 @@ import { initSkyjo } from "./features/skyjo/index.js";
 import { initStopwatch } from "./features/stopwatch/index.js";
 import { initBwgTraining } from "./features/bwg-training/index.js";
 import { loadTheme } from "./core/theme.js";
+import { initDeveloperTools } from "./core/developer-tools.js";
 
-// Features sofort initialisieren, damit die App nicht auf das Theme warten muss.
+// Features initialisieren; die zuletzt geöffnete Feature-Ansicht wird nicht wiederhergestellt.
+const themeReady = loadTheme();
 initTicTacToe();
-const restoreSkyjo = initSkyjo();
-const restoreStopwatch = initStopwatch();
-const restoreBwgTraining = initBwgTraining();
-initNavigation(restoreSkyjo, restoreStopwatch, restoreBwgTraining);
-
-// Farben aus theme.json laden. CSS-Fallbacks halten die App auch offline funktionsfähig.
-loadTheme();
+initSkyjo();
+initStopwatch();
+initBwgTraining();
+initNavigation();
+initDeveloperTools(themeReady);
 
 // Service Worker registrieren (Caching wird separat implementiert).
 if ("serviceWorker" in navigator) {

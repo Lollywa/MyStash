@@ -40,9 +40,23 @@
             <section class="features-section" aria-labelledby="featuresTitle">
                 <div class="section-heading">
                     <h2 id="featuresTitle">Features</h2>
-                    <span class="feature-count"><span class="count-dot"></span> 4 verfügbar</span>
+                    <div class="section-heading-actions">
+                        <span id="featureCount" class="feature-count"><span class="count-dot"></span> 4 verfügbar</span>
+                        <button id="developerOpenBtn" class="developer-open-btn" type="button" aria-haspopup="dialog" aria-controls="developerDialog">
+                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <path d="M12 8.5A3.5 3.5 0 1 0 12 15.5A3.5 3.5 0 1 0 12 8.5Z" stroke="currentColor" stroke-width="1.7"/>
+                                <path d="M19.4 13.5A7.8 7.8 0 0 0 19.4 10.5L21 9.3L19.5 6.7L17.6 7.3A7.4 7.4 0 0 0 15.1 5.9L14.8 4H9.2L8.9 5.9A7.4 7.4 0 0 0 6.4 7.3L4.5 6.7L3 9.3L4.6 10.5A7.8 7.8 0 0 0 4.6 13.5L3 14.7L4.5 17.3L6.4 16.7A7.4 7.4 0 0 0 8.9 18.1L9.2 20H14.8L15.1 18.1A7.4 7.4 0 0 0 17.6 16.7L19.5 17.3L21 14.7L19.4 13.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                            </svg>
+                            <span>Developer</span>
+                        </button>
+                    </div>
                 </div>
 
+                <div id="featureEmptyState" class="feature-empty-state hidden">
+                    <span class="feature-empty-icon" aria-hidden="true">⌘</span>
+                    <strong>Keine Features aktiviert</strong>
+                    <span>Aktiviere Features über den Developer-Zugang.</span>
+                </div>
                 <div class="feature-grid">
                     <button class="feature-card" id="openTttBtn" type="button">
                         <span class="feature-icon feature-icon-game" aria-hidden="true">
@@ -124,6 +138,60 @@
                 </div>
             </section>
         </main>
+
+
+        <dialog id="developerDialog" class="developer-dialog" aria-labelledby="developerDialogTitle">
+            <div class="developer-dialog-shell">
+                <div class="developer-dialog-header">
+                    <div>
+                        <p class="developer-eyebrow">MYSTASH · SYSTEM</p>
+                        <h2 id="developerDialogTitle">Developer Panel</h2>
+                    </div>
+                    <button id="developerCloseBtn" class="developer-close-btn" type="button" aria-label="Panel schließen">×</button>
+                </div>
+
+                <div class="developer-dialog-content">
+                    <section id="developerLoginPane" class="developer-login-pane">
+                        <p class="developer-panel-description">Melde dich mit deinem Developer-PIN an, um Features und das lokale Theme anzupassen.</p>
+                        <form id="developerLoginForm" class="developer-login-form">
+                            <label for="developerPinInput">Developer PIN</label>
+                            <input id="developerPinInput" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" placeholder="••••" required />
+                            <button class="btn btn-primary" type="submit">Developer Login <span aria-hidden="true">→</span></button>
+                            <p id="developerLoginFeedback" class="developer-feedback" role="status" aria-live="polite"></p>
+                        </form>
+                        <p class="developer-security-note">Hinweis: Der PIN schützt die Bedienoberfläche, ist bei einer statischen Web-App aber keine serverseitige Zugriffssperre.</p>
+                    </section>
+
+                    <section id="developerPanel" class="developer-panel hidden">
+                        <div class="developer-section-heading">
+                            <div>
+                                <p class="developer-section-label">01 · FEATURES</p>
+                                <h3>Features verwalten</h3>
+                            </div>
+                            <span class="developer-local-badge">LOKAL</span>
+                        </div>
+                        <p class="developer-panel-description">Lege fest, welche Features in diesem Browser in der Navigation angezeigt und geöffnet werden können.</p>
+                        <div id="developerFeatureControls" class="developer-feature-controls"></div>
+
+                        <div class="developer-section-heading developer-theme-heading">
+                            <div>
+                                <p class="developer-section-label">02 · DESIGN</p>
+                                <h3>Color Theme</h3>
+                            </div>
+                            <button id="developerResetThemeBtn" class="btn btn-secondary btn-compact" type="button">Standard</button>
+                        </div>
+                        <p class="developer-panel-description">Die Farben werden sofort angewendet und nur in diesem Browser gespeichert.</p>
+                        <div id="developerThemeControls" class="developer-theme-controls"></div>
+                        <p id="developerPanelFeedback" class="developer-feedback" role="status" aria-live="polite"></p>
+
+                        <div class="developer-panel-footer">
+                            <span>Änderungen gelten nur für diesen Browser.</span>
+                            <button id="developerLogoutBtn" class="developer-logout-btn" type="button">Abmelden</button>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </dialog>
 
         <section id="tttView" class="game-view hidden" aria-labelledby="gameLabel">
             <div class="game-intro">
