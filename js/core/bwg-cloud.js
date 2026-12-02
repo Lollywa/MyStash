@@ -22,16 +22,6 @@ export async function createBwgCloudClient() {
     });
 }
 
-export async function sendBwgMagicLink(client, email) {
-    const redirectUrl = new URL(window.location.href);
-    redirectUrl.hash = "";
-    redirectUrl.search = "";
-    return client.auth.signInWithOtp({
-        email,
-        options: { emailRedirectTo: redirectUrl.toString() }
-    });
-}
-
 export async function loadBwgCloudData(client, workspaceId) {
     const [settingsResponse, runsResponse] = await Promise.all([
         client.from("bwg_training_settings")
@@ -80,10 +70,6 @@ export async function deleteBwgCloudRun(client, workspaceId, runId) {
         .eq("user_id", workspaceId)
         .eq("id", runId);
     if (result.error) throw result.error;
-}
-
-export async function signOutBwgCloud(client) {
-    return client.auth.signOut();
 }
 
 /** Verifies the group code server-side and refreshes the session with its workspace claim. */
