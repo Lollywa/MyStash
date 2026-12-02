@@ -336,7 +336,7 @@ export function initBwgTraining() {
             elements.cloudSignedIn.classList.add("hidden");
             elements.cloudLoginForm.classList.toggle("hidden", !isSupabaseConfigured());
             if (!isSupabaseConfigured()) elements.cloudSetupNotice.classList.remove("hidden");
-            if (elements.cloudBadge) elements.cloudBadge.textContent = "CLOUD · NICHT VERBUNDEN";
+            if (elements.cloudBadge) elements.cloudBadge.dataset.state = "offline";
             setCloudStatus(isSupabaseConfigured() ? "Bitte mit deiner E-Mail-Adresse anmelden." : "Die Supabase-Verbindung ist noch nicht konfiguriert.");
             showPane("locked");
             return;
@@ -377,7 +377,7 @@ export function initBwgTraining() {
             elements.cloudLoginForm.classList.add("hidden");
             elements.cloudSignedIn.classList.remove("hidden");
             elements.cloudUserEmail.textContent = session.user.email || "Angemeldet";
-            if (elements.cloudBadge) elements.cloudBadge.textContent = "CLOUD · VERBUNDEN";
+            if (elements.cloudBadge) elements.cloudBadge.dataset.state = "online";
             showPane("calendar");
             setCloudStatus(localRaw
                 ? "Vorhandene lokale Läufe wurden mit dem Cloud-Speicher zusammengeführt."
