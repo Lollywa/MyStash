@@ -778,13 +778,13 @@ export function initBwgTraining() {
 
     function copyTeamTagsFromLastRun() {
         if (!state.wizard) return false;
-        const previousRun = state.runs
+        const previousRuns = state.runs
             .filter((run) => run.id !== state.wizard.id)
             .slice()
             .sort((a, b) => a.date.localeCompare(b.date)
                 || (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0)
-                || a.id.localeCompare(b.id))
-            .at(-1);
+                || a.id.localeCompare(b.id));
+        const previousRun = previousRuns[previousRuns.length - 1];
         if (!previousRun) return false;
         const previousTags = new Map((previousRun.tags || [])
             .filter((tag) => tag.groupId === "team" && tag.positionId)
@@ -1739,24 +1739,26 @@ export function initBwgTraining() {
     }
 
     function openSettings() {
-        state.settingsDraft = {
-            splitDefinitions: state.settings.splitDefinitions.map((item) => ({ ...item })),
-            faultDefinitions: state.settings.faultDefinitions.map((item) => ({ ...item })),
-            tagGroups: state.settings.tagGroups.map((group) => ({
-                ...group,
-                options: group.options.map((option) => ({ ...option }))
-            })),
-            teamTags: state.settings.teamTags.map((tag) => ({ ...tag })),
-            teamPositions: state.settings.teamPositions.map((position) => ({
-                ...position,
-                tagIds: [...(position.tagIds || [])]
-            })),
-            teamPresets: (state.settings.teamPresets || []).map((preset) => ({
-                ratingOptionId: preset.ratingOptionId,
-                positionTagIds: { ...(preset.positionTagIds || {}) }
-            }))
-        };
-        setFeedback(elements.settingsFeedback, "");
+        if (!state.settingsDraft) {
+            state.settingsDraft = {
+                splitDefinitions: state.settings.splitDefinitions.map((item) => ({ ...item })),
+                faultDefinitions: state.settings.faultDefinitions.map((item) => ({ ...item })),
+                tagGroups: state.settings.tagGroups.map((group) => ({
+                    ...group,
+                    options: group.options.map((option) => ({ ...option }))
+                })),
+                teamTags: state.settings.teamTags.map((tag) => ({ ...tag })),
+                teamPositions: state.settings.teamPositions.map((position) => ({
+                    ...position,
+                    tagIds: [...(position.tagIds || [])]
+                })),
+                teamPresets: (state.settings.teamPresets || []).map((preset) => ({
+                    ratingOptionId: preset.ratingOptionId,
+                    positionTagIds: { ...(preset.positionTagIds || {}) }
+                }))
+            };
+            setFeedback(elements.settingsFeedback, "");
+        }
         renderSettings();
         showPane("settings");
     }
