@@ -218,6 +218,7 @@ export function initBwgTraining() {
             teamTagKeys: []
         },
         exportSelectedDates: new Set(),
+        exportSelectionInitialized: false,
         exportArtifact: null
     };
 
@@ -510,8 +511,11 @@ export function initBwgTraining() {
         state.exportSelectedDates = new Set(
             Array.from(state.exportSelectedDates).filter((date) => availableSet.has(date))
         );
-        if (!state.exportSelectedDates.size && availableDates.length) {
-            state.exportSelectedDates.add(availableSet.has(state.selectedDate) ? state.selectedDate : availableDates[0]);
+        if (!state.exportSelectionInitialized) {
+            if (availableDates.length) {
+                state.exportSelectedDates.add(availableSet.has(state.selectedDate) ? state.selectedDate : availableDates[0]);
+            }
+            state.exportSelectionInitialized = true;
         }
 
         clearExportArtifact();
