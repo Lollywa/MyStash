@@ -1,4 +1,4 @@
-import { formatMilliseconds } from "./logic.js";
+import { formatMilliseconds, runHasErrors } from "./logic.js";
 
 const PAGE_WIDTH = 595.28;
 const PAGE_HEIGHT = 841.89;
@@ -138,9 +138,7 @@ function getDaySplitStats(runs) {
     });
 }
 
-/** Tagesdurchschnitte wie in der Statistik: Mittelwert aller gültigen Messungen. */
-export function calculateTrainingDaySummary(day) {
-    const runs = Array.isArray(day?.runs) ? day.runs : [];
+function calculateRunSummary(runs) {
     const overall = runs.map((run) => run.overallMilliseconds);
     const results = runs.map(getRunResult);
     const penalties = runs.map((run) => Number.isSafeInteger(run.penaltyMilliseconds) && run.penaltyMilliseconds > 0
@@ -149,10 +147,63 @@ export function calculateTrainingDaySummary(day) {
             ? run.legacyPenaltyMilliseconds : 0);
     return {
         runCount: runs.length,
+        faultyRunCount: runs.filter(runHasErrors).length,
         averageOverallMilliseconds: average(overall),
         averageResultMilliseconds: average(results),
         averagePenaltyMilliseconds: runs.length
-            ? Math.round(penalties.reduce((sum, value) => sum + value, 0) / runs.length) : null,
+            ? Math.round(penalties.reduce((sum, value) => sum + value, 0) / runs.length) : null
+    };
+}
+
+function getTagBreakdown(runs, groupId, title, untaggedLabel) {
+    const grouped = new Map();
+
+    runs.forEach((run) => {
+        const tags = Array.isArray(run.tags) ? run.tags.filter((tag) =>
+            tag && tag.groupId === groupId && (tag.optionId || tag.label)
+        ) : [];
+        const uniqueTags = new Map();
+        tags.forEach((tag) => {
+            const id = String(tag.optionId || tag.label);
+            if (!uniqueTags.has(id)) {
+                uniqueTags.set(id, {
+                    id,
+                    label: String(tag.label || tag.optionId || untaggedLabel)
+                });
+            }
+        });
+
+        const selectedTags = uniqueTags.size
+            ? Array.from(uniqueTags.values())
+            : [{ id: "__untagged__", label: untaggedLabel }];
+        selectedTags.forEach((tag) => {
+            if (!grouped.has(tag.id)) grouped.set(tag.id, { id: tag.id, label: tag.label, runs: [] });
+            grouped.get(tag.id).runs.push(run);
+        });
+    });
+
+    return {
+        id: groupId,
+        title,
+        items: Array.from(grouped.values())
+            .sort((a, b) => a.label.localeCompare(b.label, "de-AT"))
+            .map((item) => ({
+                id: item.id,
+                label: item.label,
+                ...calculateRunSummary(item.runs)
+            }))
+    };
+}
+
+/** Fasst Tageswerte und die Ergebnisse nach Wertung und verwendeten Saugern zusammen. */
+export function calculateTrainingDaySummary(day) {
+    const runs = Array.isArray(day?.runs) ? day.runs : [];
+    return {
+        ...calculateRunSummary(runs),
+        tagGroups: [
+            getTagBreakdown(runs, "rating", "Wertung", "Ohne Wertung"),
+            getTagBreakdown(runs, "suction", "Verwendete Sauger", "Ohne Sauger")
+        ],
         splitStats: getDaySplitStats(runs)
     };
 }
@@ -401,25 +452,69 @@ function createPageWriter() {
         y += 13;
     }
 
+    function drawTagBreakdown(group) {
+        if (!group.items.length) return;
+        // Überschrift, Tabellenkopf und mindestens eine Datenzeile zusammenhalten.
+        ensureSpace(70);
+        sectionTitle(group.title);
+        rect(LEFT, y, CONTENT_WIDTH, 22, COLORS.soft);
+        text(LEFT + 7, y + 14, "TAG", { size: 5.3, bold: true, color: COLORS.muted });
+        text(LEFT + 188, y + 14, "LÄUFE", { size: 5.0, bold: true, color: COLORS.muted });
+        text(LEFT + 235, y + 14, "FEHLER", { size: 5.0, bold: true, color: COLORS.muted });
+        text(LEFT + 290, y + 14, "Ø GESAMT", { size: 5.0, bold: true, color: COLORS.muted });
+        text(LEFT + 370, y + 14, "Ø ENDZEIT", { size: 5.0, bold: true, color: COLORS.muted });
+        text(LEFT + 465, y + 14, "Ø STRAFE", { size: 5.0, bold: true, color: COLORS.muted });
+        y += 22;
+
+        group.items.forEach((item) => {
+            const labelLines = wrapText(item.label, 165, 6.1);
+            const rowHeight = Math.max(19, labelLines.length * 8 + 5);
+            ensureSpace(rowHeight);
+            labelLines.forEach((label, index) => {
+                text(LEFT + 7, y + 10 + index * 8, label, { size: 6.1 });
+            });
+            text(LEFT + 188, y + 12, String(item.runCount), { size: 5.8, bold: true });
+            text(LEFT + 235, y + 12, String(item.faultyRunCount), {
+                size: 5.8,
+                bold: item.faultyRunCount > 0,
+                color: item.faultyRunCount > 0 ? COLORS.red : COLORS.muted
+            });
+            text(LEFT + 290, y + 12, safeTime(item.averageOverallMilliseconds), { size: 5.7 });
+            text(LEFT + 370, y + 12, safeTime(item.averageResultMilliseconds), { size: 5.7 });
+            text(LEFT + 465, y + 12, safeTime(item.averagePenaltyMilliseconds), { size: 5.7 });
+            line(LEFT + 6, y + rowHeight - 1, RIGHT - 6, y + rowHeight - 1, COLORS.line, 0.35);
+            y += rowHeight;
+        });
+        y += 7;
+    }
+
     function drawSummary(day) {
         const stats = calculateTrainingDaySummary(day);
-        ensureSpace(145);
-        sectionTitle("Tagesdurchschnitte");
+        ensureSpace(100);
+        sectionTitle("Tageszusammenfassung");
         const metrics = [
-            ["LÄUFE", String(stats.runCount)],
+            ["LÄUFE GESAMT", String(stats.runCount)],
+            ["FEHLERHAFTE LÄUFE", String(stats.faultyRunCount)],
             ["Ø GESAMTZEIT", safeTime(stats.averageOverallMilliseconds)],
             ["Ø ENDZEIT INKL. STRAFE", safeTime(stats.averageResultMilliseconds)],
             ["Ø STRAFZEIT", safeTime(stats.averagePenaltyMilliseconds)]
         ];
-        const gap = 7;
-        const width = (CONTENT_WIDTH - gap * 3) / 4;
+        const gap = 6;
+        const width = (CONTENT_WIDTH - gap * 4) / 5;
         metrics.forEach((metric, index) => {
             const x = LEFT + index * (width + gap);
-            rect(x, y, width, 43, COLORS.soft, COLORS.line);
-            text(x + 7, y + 13, metric[0], { size: 5.3, bold: true, color: COLORS.muted });
-            text(x + 7, y + 31, metric[1], { size: 8.3, bold: true, color: COLORS.ink });
+            rect(x, y, width, 52, COLORS.soft, COLORS.line);
+            const labelLines = wrapText(metric[0], width - 12, 4.7);
+            labelLines.slice(0, 2).forEach((label, lineIndex) => {
+                text(x + 6, y + 11 + lineIndex * 7, label, {
+                    size: 4.7, bold: true, color: COLORS.muted
+                });
+            });
+            text(x + 6, y + 42, metric[1], { size: 8.0, bold: true, color: COLORS.ink });
         });
-        y += 55;
+        y += 63;
+
+        stats.tagGroups.forEach(drawTagBreakdown);
 
         if (!stats.splitStats.length) {
             paragraphFlow("Für diesen Trainingstag sind keine Zwischenzeiten gespeichert.", LEFT + 2, CONTENT_WIDTH - 4, {
