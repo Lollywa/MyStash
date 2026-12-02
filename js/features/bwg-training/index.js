@@ -489,6 +489,7 @@ export function initBwgTraining() {
         if (state.exportArtifact && state.exportArtifact.url) URL.revokeObjectURL(state.exportArtifact.url);
         state.exportArtifact = null;
         elements.exportResult.classList.add("hidden");
+        elements.exportShareBtn.hidden = true;
         elements.exportDownloadLink.removeAttribute("href");
         elements.exportFileInfo.textContent = "";
     }
@@ -573,12 +574,15 @@ export function initBwgTraining() {
     async function shareExportPdf() {
         const file = state.exportArtifact && state.exportArtifact.file;
         if (!file) return;
-        if (typeof navigator.share !== "function" || typeof navigator.canShare !== "function"
-            || !navigator.canShare({ files: [file] })) {
+        if (typeof navigator.share !== "function" || typeof navigator.canShare !== "function") {
             setFeedback(elements.exportFeedback, "Das Teilen von PDF-Dateien wird von diesem Browser nicht unterstützt. Du kannst die Datei herunterladen.", true);
             return;
         }
         try {
+            if (!navigator.canShare({ files: [file] })) {
+                setFeedback(elements.exportFeedback, "Das Teilen von PDF-Dateien wird von diesem Browser nicht unterstützt. Du kannst die Datei herunterladen.", true);
+                return;
+            }
             await navigator.share({
                 files: [file],
                 title: "MyStash Trainingsbericht",
