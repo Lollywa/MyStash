@@ -218,7 +218,7 @@ export function initBwgTraining() {
             teamTagKeys: []
         },
         exportSelectedDates: new Set(),
-        exportSelectionInitialized: false,
+        exportSelectionTouched: false,
         exportArtifact: null
     };
 
@@ -511,11 +511,8 @@ export function initBwgTraining() {
         state.exportSelectedDates = new Set(
             Array.from(state.exportSelectedDates).filter((date) => availableSet.has(date))
         );
-        if (!state.exportSelectionInitialized) {
-            if (availableDates.length) {
-                state.exportSelectedDates.add(availableSet.has(state.selectedDate) ? state.selectedDate : availableDates[0]);
-            }
-            state.exportSelectionInitialized = true;
+        if (!state.exportSelectionTouched && !state.exportSelectedDates.size && availableDates.length) {
+            state.exportSelectedDates.add(availableSet.has(state.selectedDate) ? state.selectedDate : availableDates[0]);
         }
 
         clearExportArtifact();
@@ -532,6 +529,7 @@ export function initBwgTraining() {
             checkbox.checked = state.exportSelectedDates.has(date);
             checkbox.value = date;
             checkbox.addEventListener("change", () => {
+                state.exportSelectionTouched = true;
                 if (checkbox.checked) state.exportSelectedDates.add(date);
                 else state.exportSelectedDates.delete(date);
                 clearExportArtifact();
@@ -612,7 +610,8 @@ export function initBwgTraining() {
                 throw new Error("Die PDF-Datei konnte nicht korrekt erstellt werden.");
             }
             const fileName = createExportFileName(days);
-            const file = new File([blob], fileName, { type: "application/pdf" });
+            const file = typeof File === "function"
+                ? new File([blob], fileName, { type: "application/pdf" }) : null;
             const url = URL.createObjectURL(blob);
             state.exportArtifact = { blob, file, url, fileName };
             elements.exportDownloadLink.href = url;
@@ -620,9 +619,14 @@ export function initBwgTraining() {
             elements.exportFileInfo.textContent = days.length + (days.length === 1 ? " Trainingstag" : " Trainingstage")
                 + " · " + days.reduce((sum, day) => sum + day.runs.length, 0) + " Läufe · "
                 + (blob.size / 1024).toFixed(0) + " KB";
-            const canShare = typeof navigator.share === "function"
-                && typeof navigator.canShare === "function"
-                && navigator.canShare({ files: [file] });
+            let canShare = false;
+            try {
+                canShare = Boolean(file && typeof navigator.share === "function"
+                    && typeof navigator.canShare === "function"
+                    && navigator.canShare({ files: [file] }));
+            } catch {
+                canShare = false;
+            }
             elements.exportShareBtn.hidden = !canShare;
             elements.exportResult.classList.remove("hidden");
             setFeedback(elements.exportFeedback, "PDF erfolgreich erstellt. Du kannst sie jetzt herunterladen oder direkt teilen.");
@@ -2115,10 +2119,12 @@ export function initBwgTraining() {
     elements.openExportBtn.addEventListener("click", () => showPane("export"));
     elements.exportBackBtn.addEventListener("click", () => showPane("calendar"));
     elements.exportSelectAllBtn.addEventListener("click", () => {
+        state.exportSelectionTouched = true;
         state.exportSelectedDates = new Set(getRunDateCount().keys());
         renderExportPane();
     });
     elements.exportClearBtn.addEventListener("click", () => {
+        state.exportSelectionTouched = true;
         state.exportSelectedDates.clear();
         clearExportArtifact();
         renderExportPane();
