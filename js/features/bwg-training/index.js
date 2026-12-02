@@ -733,6 +733,44 @@ export function initBwgTraining() {
         return positions;
     }
 
+    function getTeamPreset(ratingOptionId) {
+        return state.settings.teamPresets?.find((preset) => preset.ratingOptionId === ratingOptionId) || null;
+    }
+
+    function applyTeamPreset(ratingOptionId, rerender = true) {
+        const preset = getTeamPreset(ratingOptionId);
+        if (!preset || !state.wizard) return false;
+        activeTeamPositions().forEach((position) => {
+            const tagId = preset.positionTagIds?.[position.id] || "";
+            state.wizard.selectedTagIds["team:" + position.id] =
+                tagId && position.tagIds.includes(tagId) ? [tagId] : [];
+        });
+        if (rerender) renderTagGroups();
+        return true;
+    }
+
+    function copyTeamTagsFromLastRun() {
+        if (!state.wizard) return false;
+        const previousRun = state.runs
+            .filter((run) => run.id !== state.wizard.id)
+            .slice()
+            .sort((a, b) => a.date.localeCompare(b.date)
+                || (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0)
+                || a.id.localeCompare(b.id))
+            .at(-1);
+        if (!previousRun) return false;
+        const previousTags = new Map((previousRun.tags || [])
+            .filter((tag) => tag.groupId === "team" && tag.positionId)
+            .map((tag) => [tag.positionId, tag.optionId]));
+        activeTeamPositions().forEach((position) => {
+            const tagId = previousTags.get(position.id) || "";
+            state.wizard.selectedTagIds["team:" + position.id] =
+                tagId && position.tagIds.includes(tagId) ? [tagId] : [];
+        });
+        renderTagGroups();
+        return true;
+    }
+
     function createMultiSelectDropdown({ options, selectedIds = [], onChange, placeholder = "Tags auswählen", emptyLabel = "Keine Tags verfügbar" }) {
         const details = document.createElement("details");
         details.className = "bwg-multiselect";
@@ -1149,6 +1187,10 @@ export function initBwgTraining() {
                         if (checkbox.checked) selected.add(option.id);
                         else selected.delete(option.id);
                         wizard.selectedTagIds[group.id] = Array.from(selected);
+                        if (group.id === "rating" && checkbox.checked && selected.size === 1) {
+                            applyTeamPreset(option.id, false);
+                            renderTagGroups();
+                        }
                     });
                     const text = document.createElement("span");
                     text.textContent = option.label;
@@ -1161,9 +1203,43 @@ export function initBwgTraining() {
         });
 
         const teamTags = activeTeamTags();
+        const teamHeading = document.createElement("h4");
+        teamHeading.className = "bwg-team-run-heading";
+        teamHeading.textContent = "Mannschaftspositionen";
+        elements.tagGroups.appendChild(teamHeading);
+
+        const teamActions = document.createElement("div");
+        teamActions.className = "bwg-team-run-actions";
+        const selectedRatings = wizard.selectedTagIds.rating || [];
+        if (selectedRatings.length === 1) {
+            const preset = getTeamPreset(selectedRatings[0]);
+            if (preset && Object.keys(preset.positionTagIds || {}).length) {
+                teamActions.appendChild(makeButton(
+                    "Wertungs-Preset anwenden",
+                    "btn btn-secondary btn-compact",
+                    () => applyTeamPreset(selectedRatings[0])
+                ));
+            }
+        }
+        const previousRunAvailable = state.runs.some((run) => run.id !== wizard.id);
+        const copyLastRunButton = makeButton(
+            "Von letztem Lauf übernehmen",
+            "btn btn-secondary btn-compact",
+            () => {
+                if (!copyTeamTagsFromLastRun()) {
+                    setFeedback(elements.runFeedback, "Es gibt noch keinen vorherigen Lauf zum Übernehmen.", true);
+                } else {
+                    setFeedback(elements.runFeedback, "Mannschafts-Tags vom letzten Lauf übernommen.");
+                }
+            }
+        );
+        copyLastRunButton.disabled = !previousRunAvailable;
+        teamActions.appendChild(copyLastRunButton);
+        elements.tagGroups.appendChild(teamActions);
+
         const teamHint = document.createElement("p");
         teamHint.className = "bwg-field-hint";
-        teamHint.textContent = "Pro Position kann beim Lauf genau ein Tag ausgewählt werden.";
+        teamHint.textContent = "Pro Position kann genau ein Tag ausgewählt werden. Eine passende Wertung kann die gespeicherte Vorlage automatisch übernehmen.";
         elements.tagGroups.appendChild(teamHint);
         activeTeamPositions().forEach((position) => {
             const section = document.createElement("section");
