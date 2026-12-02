@@ -370,6 +370,9 @@
                         <button id="bwgOpenStatisticsBtn" class="btn btn-secondary bwg-feature-action" type="button">
                             <span aria-hidden="true">▥</span> Statistik
                         </button>
+                        <button id="bwgOpenExportBtn" class="btn btn-secondary bwg-feature-action" type="button">
+                            <span aria-hidden="true">⇩</span> Export
+                        </button>
                         <button id="bwgOpenSettingsBtn" class="btn btn-secondary bwg-feature-action" type="button">
                             <span aria-hidden="true">⚙</span> Einstellungen
                         </button>
@@ -684,6 +687,61 @@
                         <button id="bwgSaveRunBtn" class="btn btn-primary" type="button">Lauf speichern</button>
                     </div>
                 </div>
+            </section>
+
+
+            <section id="bwgExportPane" class="bwg-panel bwg-export-pane hidden" aria-labelledby="bwgExportHeading">
+                <div class="bwg-panel-topline">
+                    <button id="bwgExportBackBtn" class="bwg-text-action" type="button">← Home</button>
+                    <span class="bwg-step-label">FEATURE 04 · EXPORT</span>
+                </div>
+                <div class="bwg-section-heading">
+                    <div>
+                        <p class="bwg-step-label">TRAININGSBERICHT</p>
+                        <h3 id="bwgExportHeading">Trainingstage als PDF</h3>
+                    </div>
+                    <span class="bwg-export-count-pill"><span id="bwgExportSelectedCount">0</span> ausgewählt</span>
+                </div>
+                <p class="bwg-export-description">Wähle einen oder mehrere Trainingstage aus. Die PDF enthält alle Läufe, eingegebenen und berechneten Zwischenzeiten, Fehler, Tags, Notizen sowie die Tagesdurchschnitte.</p>
+                <div class="bwg-export-selection-heading">
+                    <div>
+                        <h4>Trainingstage auswählen</h4>
+                        <p id="bwgExportRunCount" class="bwg-export-selection-subtitle">Noch keine Trainingstage vorhanden</p>
+                    </div>
+                    <div class="bwg-export-selection-actions">
+                        <button id="bwgExportSelectAllBtn" class="bwg-small-action" type="button">Alle</button>
+                        <button id="bwgExportClearBtn" class="bwg-small-action" type="button">Keine</button>
+                    </div>
+                </div>
+                <div id="bwgExportDateList" class="bwg-export-date-list"></div>
+                <div id="bwgExportEmptyState" class="bwg-empty-runs hidden">Es wurden noch keine Trainingstage mit gespeicherten Läufen gefunden.</div>
+                <div class="bwg-export-create-row">
+                    <div>
+                        <strong>PDF-Bericht erstellen</strong>
+                        <small>Mehrere Trainingstage werden chronologisch zusammengefasst.</small>
+                    </div>
+                    <button id="bwgExportCreateBtn" class="btn btn-primary" type="button" disabled>
+                        <span aria-hidden="true">▤</span> PDF erstellen
+                    </button>
+                </div>
+                <p id="bwgExportFeedback" class="bwg-feedback" aria-live="polite"></p>
+                <section id="bwgExportResult" class="bwg-export-result hidden" aria-live="polite">
+                    <div class="bwg-export-result-copy">
+                        <span class="bwg-export-result-icon" aria-hidden="true">✓</span>
+                        <div>
+                            <strong>PDF ist fertig</strong>
+                            <small id="bwgExportFileInfo">Dein Trainingsbericht wurde erstellt.</small>
+                        </div>
+                    </div>
+                    <div class="bwg-export-result-actions">
+                        <a id="bwgExportDownloadLink" class="btn btn-primary" href="#" download="MyStash-Training.pdf">
+                            <span aria-hidden="true">↓</span> Herunterladen
+                        </a>
+                        <button id="bwgExportShareBtn" class="btn btn-secondary" type="button" hidden>
+                            <span aria-hidden="true">↗</span> Teilen
+                        </button>
+                    </div>
+                </section>
             </section>
 
             <section id="bwgSettingsPane" class="bwg-panel bwg-settings-pane hidden" aria-labelledby="bwgSettingsHeading">

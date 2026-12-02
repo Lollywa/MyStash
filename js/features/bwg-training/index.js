@@ -21,6 +21,7 @@ import {
     getTrainingStatistics,
     sortRunsForDate
 } from "./logic.js";
+import { createTrainingDayPdf } from "./pdf-export.js";
 
 const ACTIVE_VIEW_KEY = "mystash:active-view";
 
@@ -77,6 +78,21 @@ export function initBwgTraining() {
         settingsPane: get("bwgSettingsPane"),
         leaderboardPane: get("bwgLeaderboardPane"),
         statisticsPane: get("bwgStatisticsPane"),
+        exportPane: get("bwgExportPane"),
+        openExportBtn: get("bwgOpenExportBtn"),
+        exportBackBtn: get("bwgExportBackBtn"),
+        exportDateList: get("bwgExportDateList"),
+        exportSelectedCount: get("bwgExportSelectedCount"),
+        exportRunCount: get("bwgExportRunCount"),
+        exportSelectAllBtn: get("bwgExportSelectAllBtn"),
+        exportClearBtn: get("bwgExportClearBtn"),
+        exportEmptyState: get("bwgExportEmptyState"),
+        exportCreateBtn: get("bwgExportCreateBtn"),
+        exportFeedback: get("bwgExportFeedback"),
+        exportResult: get("bwgExportResult"),
+        exportFileInfo: get("bwgExportFileInfo"),
+        exportDownloadLink: get("bwgExportDownloadLink"),
+        exportShareBtn: get("bwgExportShareBtn"),
         openSettingsBtn: get("bwgOpenSettingsBtn"),
         calendarHomeBtn: get("bwgCalendarHomeBtn"),
         openStatisticsBtn: get("bwgOpenStatisticsBtn"),
@@ -200,7 +216,9 @@ export function initBwgTraining() {
             ratingIds: [],
             suctionIds: [],
             teamTagKeys: []
-        }
+        },
+        exportSelectedDates: new Set(),
+        exportArtifact: null
     };
 
     function setCloudStatus(message, isError = false) {
@@ -426,14 +444,17 @@ export function initBwgTraining() {
         elements.settingsPane.classList.toggle("hidden", pane !== "settings");
         elements.leaderboardPane.classList.toggle("hidden", pane !== "leaderboard");
         elements.statisticsPane.classList.toggle("hidden", pane !== "statistics");
+        elements.exportPane.classList.toggle("hidden", pane !== "export");
         elements.calendarHomeBtn.disabled = !state.cloudReady;
         elements.openLeaderboardBtn.disabled = !state.cloudReady;
         elements.openStatisticsBtn.disabled = !state.cloudReady;
+        elements.openExportBtn.disabled = !state.cloudReady;
         elements.openSettingsBtn.disabled = !state.cloudReady;
         [
             [elements.calendarHomeBtn, "calendar"],
             [elements.openLeaderboardBtn, "leaderboard"],
             [elements.openStatisticsBtn, "statistics"],
+            [elements.openExportBtn, "export"],
             [elements.openSettingsBtn, "settings"]
         ].forEach(([button, target]) => {
             button.classList.toggle("is-active", pane === target);
@@ -446,6 +467,7 @@ export function initBwgTraining() {
             elements.settingsPane.classList.add("hidden");
             elements.leaderboardPane.classList.add("hidden");
             elements.statisticsPane.classList.add("hidden");
+            elements.exportPane.classList.add("hidden");
             return;
         }
         if (pane === "calendar") {
@@ -456,6 +478,155 @@ export function initBwgTraining() {
             renderLeaderboard();
         } else if (pane === "statistics") {
             renderStatistics();
+        } else if (pane === "export") {
+            renderExportPane();
+        }
+    }
+
+
+    function clearExportArtifact() {
+        if (state.exportArtifact && state.exportArtifact.url) URL.revokeObjectURL(state.exportArtifact.url);
+        state.exportArtifact = null;
+        elements.exportResult.classList.add("hidden");
+        elements.exportDownloadLink.removeAttribute("href");
+        elements.exportFileInfo.textContent = "";
+    }
+
+    function updateExportSelectionStatus() {
+        const dates = Array.from(state.exportSelectedDates);
+        const runCount = state.runs.filter((run) => state.exportSelectedDates.has(run.date)).length;
+        elements.exportSelectedCount.textContent = String(dates.length);
+        elements.exportRunCount.textContent = runCount
+            ? runCount + (runCount === 1 ? " Lauf an " : " Läufe an ") + dates.length
+                + (dates.length === 1 ? " Trainingstag" : " Trainingstagen")
+            : "Keine Läufe ausgewählt";
+        elements.exportCreateBtn.disabled = dates.length === 0 || runCount === 0;
+    }
+
+    function renderExportPane() {
+        const counts = getRunDateCount();
+        const availableDates = Array.from(counts.keys()).sort((a, b) => b.localeCompare(a));
+        const availableSet = new Set(availableDates);
+        state.exportSelectedDates = new Set(
+            Array.from(state.exportSelectedDates).filter((date) => availableSet.has(date))
+        );
+        if (!state.exportSelectedDates.size && availableDates.length) {
+            state.exportSelectedDates.add(availableSet.has(state.selectedDate) ? state.selectedDate : availableDates[0]);
+        }
+
+        clearExportArtifact();
+        elements.exportDateList.replaceChildren();
+        elements.exportEmptyState.classList.toggle("hidden", availableDates.length > 0);
+        elements.exportSelectAllBtn.disabled = !availableDates.length;
+        elements.exportClearBtn.disabled = !state.exportSelectedDates.size && !availableDates.length;
+
+        availableDates.forEach((date) => {
+            const row = document.createElement("label");
+            row.className = "bwg-export-date-option";
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.checked = state.exportSelectedDates.has(date);
+            checkbox.value = date;
+            checkbox.addEventListener("change", () => {
+                if (checkbox.checked) state.exportSelectedDates.add(date);
+                else state.exportSelectedDates.delete(date);
+                clearExportArtifact();
+                updateExportSelectionStatus();
+            });
+
+            const copy = document.createElement("span");
+            copy.className = "bwg-export-date-copy";
+            const title = document.createElement("strong");
+            title.textContent = formatDate(date, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+            const subtitle = document.createElement("small");
+            const count = counts.get(date) || 0;
+            subtitle.textContent = count + (count === 1 ? " Lauf gespeichert" : " Läufe gespeichert");
+            copy.append(title, subtitle);
+
+            const marker = document.createElement("span");
+            marker.className = "bwg-export-date-check";
+            marker.setAttribute("aria-hidden", "true");
+            row.append(checkbox, copy, marker);
+            elements.exportDateList.appendChild(row);
+        });
+
+        updateExportSelectionStatus();
+        setFeedback(elements.exportFeedback, "");
+    }
+
+    function selectedExportDays() {
+        return Array.from(state.exportSelectedDates)
+            .sort((a, b) => a.localeCompare(b))
+            .map((date) => ({ date, runs: sortRunsForDate(state.runs, date) }))
+            .filter((day) => day.runs.length > 0);
+    }
+
+    function createExportFileName(days) {
+        const dates = days.map((day) => day.date).sort();
+        const start = dates[0].replaceAll("-", "");
+        const end = dates[dates.length - 1].replaceAll("-", "");
+        return "MyStash-Training-" + (start === end ? start : start + "-" + end) + ".pdf";
+    }
+
+    async function shareExportPdf() {
+        const file = state.exportArtifact && state.exportArtifact.file;
+        if (!file) return;
+        if (typeof navigator.share !== "function" || typeof navigator.canShare !== "function"
+            || !navigator.canShare({ files: [file] })) {
+            setFeedback(elements.exportFeedback, "Das Teilen von PDF-Dateien wird von diesem Browser nicht unterstützt. Du kannst die Datei herunterladen.", true);
+            return;
+        }
+        try {
+            await navigator.share({
+                files: [file],
+                title: "MyStash Trainingsbericht",
+                text: "Trainingsübersicht aus MyStash"
+            });
+            setFeedback(elements.exportFeedback, "Der Trainingsbericht wurde zum Teilen übergeben.");
+        } catch (error) {
+            if (error && error.name === "AbortError") {
+                setFeedback(elements.exportFeedback, "Teilen wurde abgebrochen.");
+                return;
+            }
+            console.error("MyStash PDF konnte nicht geteilt werden:", error);
+            setFeedback(elements.exportFeedback, "Die PDF konnte nicht geteilt werden. Bitte lade sie stattdessen herunter.", true);
+        }
+    }
+
+    function generateExportPdf() {
+        const days = selectedExportDays();
+        if (!days.length) {
+            setFeedback(elements.exportFeedback, "Bitte wähle mindestens einen Trainingstag mit gespeicherten Läufen aus.", true);
+            return;
+        }
+        clearExportArtifact();
+        elements.exportCreateBtn.disabled = true;
+        setFeedback(elements.exportFeedback, "PDF wird erstellt …");
+        try {
+            const blob = createTrainingDayPdf(days);
+            if (!(blob instanceof Blob) || blob.size < 100 || blob.type !== "application/pdf") {
+                throw new Error("Die PDF-Datei konnte nicht korrekt erstellt werden.");
+            }
+            const fileName = createExportFileName(days);
+            const file = new File([blob], fileName, { type: "application/pdf" });
+            const url = URL.createObjectURL(blob);
+            state.exportArtifact = { blob, file, url, fileName };
+            elements.exportDownloadLink.href = url;
+            elements.exportDownloadLink.download = fileName;
+            elements.exportFileInfo.textContent = days.length + (days.length === 1 ? " Trainingstag" : " Trainingstage")
+                + " · " + days.reduce((sum, day) => sum + day.runs.length, 0) + " Läufe · "
+                + (blob.size / 1024).toFixed(0) + " KB";
+            const canShare = typeof navigator.share === "function"
+                && typeof navigator.canShare === "function"
+                && navigator.canShare({ files: [file] });
+            elements.exportShareBtn.hidden = !canShare;
+            elements.exportResult.classList.remove("hidden");
+            setFeedback(elements.exportFeedback, "PDF erfolgreich erstellt. Du kannst sie jetzt herunterladen oder direkt teilen.");
+        } catch (error) {
+            console.error("MyStash Trainings-PDF konnte nicht erstellt werden:", error);
+            setFeedback(elements.exportFeedback, error.message || "PDF konnte nicht erstellt werden.", true);
+        } finally {
+            updateExportSelectionStatus();
         }
     }
 
@@ -1937,6 +2108,19 @@ export function initBwgTraining() {
     elements.calendarHomeBtn.addEventListener("click", () => showPane("calendar"));
     elements.openLeaderboardBtn.addEventListener("click", () => showPane("leaderboard"));
     elements.openStatisticsBtn.addEventListener("click", () => showPane("statistics"));
+    elements.openExportBtn.addEventListener("click", () => showPane("export"));
+    elements.exportBackBtn.addEventListener("click", () => showPane("calendar"));
+    elements.exportSelectAllBtn.addEventListener("click", () => {
+        state.exportSelectedDates = new Set(getRunDateCount().keys());
+        renderExportPane();
+    });
+    elements.exportClearBtn.addEventListener("click", () => {
+        state.exportSelectedDates.clear();
+        clearExportArtifact();
+        renderExportPane();
+    });
+    elements.exportCreateBtn.addEventListener("click", generateExportPdf);
+    elements.exportShareBtn.addEventListener("click", shareExportPdf);
     elements.statisticsBackBtn.addEventListener("click", () => showPane("calendar"));
     elements.leaderboardBackBtn.addEventListener("click", () => showPane("calendar"));
     elements.statisticsPeriod.addEventListener("change", () => {
