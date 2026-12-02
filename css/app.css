@@ -92,18 +92,15 @@ button:focus-visible { outline: 2px solid var(--color-border-focus); outline-off
 button.feature-card { cursor: pointer; transition: transform .16s ease,border-color .16s ease,background .16s ease,box-shadow .16s ease; }
 button.feature-card:hover { border-color: var(--color-border-focus); background: linear-gradient(145deg,var(--color-background-surface),var(--color-background-navigation)); box-shadow: 0 14px 32px rgba(0,0,0,.16),inset 0 0 28px var(--color-accent-tint); transform: translateY(-3px); }
 button.feature-card:active { background: var(--color-background-elevated); transform: scale(.99); }
-.feature-card-disabled { opacity: .62; }
 .feature-icon { display: grid; place-items: center; flex: 0 0 54px; width: 54px; height: 54px; border: 1px solid var(--color-border-subtle); border-radius: 17px; }
 .feature-icon svg { width: 31px; height: 31px; }
 .feature-icon-game { color: var(--color-accent-primary); background: var(--color-accent-tint); border-color: rgba(6,182,212,.28); }
-.feature-icon-soon { color: var(--color-text-muted); background: var(--color-background-elevated); }
 .feature-content { display: flex; flex: 1; flex-direction: column; align-items: flex-start; min-width: 0; gap: 7px; }
 .feature-category { margin: 3px 0 8px; color: var(--color-text-muted); font-size: .63rem; font-weight: 800; letter-spacing: .11em; }
 .feature-title { font-size: 1.13rem; font-weight: 750; letter-spacing: -.035em; }
 .feature-description { color: var(--color-text-secondary); font-size: .79rem; line-height: 1.55; }
 .feature-arrow { position: absolute; top: 23px; right: 22px; color: var(--color-text-muted); font-size: 1.1rem; }
 button.feature-card:hover .feature-arrow { color: var(--color-accent-primary); transform: translate(2px,-2px); }
-.feature-coming { margin-top: 19px; padding: 6px 9px; border: 1px solid var(--color-border-subtle); border-radius: 7px; color: var(--color-text-muted); background: var(--color-background-elevated); font-size: .59rem; font-weight: 800; letter-spacing: .09em; }
 .app-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 44px; color: var(--color-text-muted); font-size: .59rem; font-weight: 750; letter-spacing: .11em; }
 .app-footer>span:first-child { color: var(--color-text-secondary); font-size: .72rem; font-weight: 900; letter-spacing: .04em; }
 
