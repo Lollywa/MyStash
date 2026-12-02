@@ -911,65 +911,121 @@
 }
 
 
-/* Full-width, touch-friendly Feature 04 navigation on mobile */
+/* Feature 04: echte Vollbreiten-Navigation auf Smartphones */
 @media (max-width: 760px) {
-    .bwg-view .bwg-page-heading {
-        align-items: stretch;
-        flex-direction: column;
-    }
-    .bwg-heading-actions {
+    #bwgTrainingView {
         width: 100%;
+        max-width: 980px;
+    }
+
+    #bwgTrainingView > .bwg-page-heading {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
         align-items: stretch;
         justify-items: stretch;
-    }
-    .bwg-heading-actions .bwg-cloud-mini {
-        justify-self: start;
-    }
-    .bwg-heading-action-buttons {
-        display: grid;
         width: 100%;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        align-items: stretch;
-        justify-content: stretch;
-        gap: 8px;
+        gap: 14px;
     }
-    .bwg-heading-action-buttons .bwg-feature-action {
+
+    #bwgTrainingView > .bwg-page-heading > div:first-child {
         width: 100%;
         min-width: 0;
-        min-height: 44px;
+    }
+
+    #bwgTrainingView .bwg-heading-actions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: stretch;
+        justify-items: stretch;
+        width: 100%;
+        min-width: 0;
+        gap: 8px;
+    }
+
+    /* Der Gruppenstatus ist eine volle Statusleiste und keine kurze Inhalts-Pille. */
+    #bwgTrainingView .bwg-cloud-mini {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        justify-self: stretch;
+        width: 100%;
+        min-width: 0;
+        min-height: 38px;
+        box-sizing: border-box;
+        padding: 8px 12px;
+        border-radius: 11px;
+        font-size: .64rem;
+    }
+
+    /* Drei gleich breite Aktionen oben, zwei breite Aktionen darunter. */
+    #bwgTrainingView .bwg-heading-action-buttons {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        align-items: stretch;
+        justify-items: stretch;
+        width: 100%;
+        min-width: 0;
+        gap: 8px;
+    }
+
+    #bwgTrainingView .bwg-heading-action-buttons .bwg-feature-action {
+        display: flex;
+        grid-column: span 2;
+        align-items: center;
         justify-content: center;
-        padding-inline: 8px;
+        gap: 5px;
+        width: 100%;
+        min-width: 0;
+        min-height: 48px;
+        box-sizing: border-box;
+        padding: 8px 6px;
+        text-align: center;
+        white-space: normal;
+    }
+
+    #bwgTrainingView .bwg-heading-action-buttons .bwg-feature-action:nth-child(n+4) {
+        grid-column: span 3;
+    }
+
+    #bwgTrainingView .bwg-feature-action span {
+        flex: 0 0 auto;
+        margin-right: 0;
     }
 }
 
-/* Landscape phones: use three evenly distributed columns instead of narrow rows. */
+/* Sehr schmale Displays: zwei Spalten mit einer mittig platzierten letzten Taste. */
+@media (max-width: 380px) {
+    #bwgTrainingView .bwg-heading-action-buttons {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    #bwgTrainingView .bwg-heading-action-buttons .bwg-feature-action,
+    #bwgTrainingView .bwg-heading-action-buttons .bwg-feature-action:nth-child(n+4) {
+        grid-column: auto;
+    }
+
+    #bwgTrainingView .bwg-heading-action-buttons .bwg-feature-action:last-child {
+        grid-column: 1 / -1;
+        justify-self: center;
+        width: calc(50% - 4px);
+    }
+}
+
+/* Querformat auf Smartphones: dieselbe Vollbreiten-Anordnung nutzt die größere Breite. */
 @media (orientation: landscape) and (max-height: 560px) and (max-width: 1000px) {
-    .bwg-view .bwg-page-heading {
-        align-items: stretch;
-        flex-direction: column;
-    }
-    .bwg-heading-actions {
-        width: 100%;
-        align-items: stretch;
-        justify-items: stretch;
-    }
-    .bwg-heading-actions .bwg-cloud-mini {
-        justify-self: start;
-    }
-    .bwg-heading-action-buttons {
-        display: grid;
-        width: 100%;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        align-items: stretch;
-        justify-content: stretch;
-        gap: 8px;
-    }
-    .bwg-heading-action-buttons .bwg-feature-action {
+    #bwgTrainingView > .bwg-page-heading,
+    #bwgTrainingView .bwg-heading-actions,
+    #bwgTrainingView .bwg-heading-action-buttons {
         width: 100%;
         min-width: 0;
-        min-height: 42px;
-        justify-content: center;
-        padding: 8px 10px;
-        font-size: .72rem;
+    }
+
+    #bwgTrainingView .bwg-cloud-mini {
+        width: 100%;
+    }
+
+    #bwgTrainingView .bwg-heading-action-buttons .bwg-feature-action {
+        min-height: 46px;
+        font-size: .74rem;
     }
 }
