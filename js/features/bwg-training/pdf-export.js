@@ -304,7 +304,7 @@ function createPageWriter() {
             y += 17;
 
             splits.forEach((split) => {
-                ensureSpace(18);
+                ensureSpace(25);
                 const compare = comparisons.get(split.id);
                 const interval = Number.isSafeInteger(split.intervalMilliseconds)
                     ? split.intervalMilliseconds : null;
@@ -319,16 +319,22 @@ function createPageWriter() {
                         intervalFill = COLORS.redSoft;
                     }
                 }
-                if (intervalFill) rect(LEFT + 400, y + 1, 112, 15, intervalFill);
-                text(LEFT + 8, y + 11.5, split.label || split.id, { size: 7.2 });
-                text(LEFT + 270, y + 11.5, safeTime(split.runningMilliseconds), {
+                if (intervalFill) rect(LEFT + 400, y + 1, 112, 22, intervalFill);
+                text(LEFT + 8, y + 12, split.label || split.id, { size: 7.2 });
+                text(LEFT + 270, y + 12, safeTime(split.runningMilliseconds), {
                     size: 7.2, bold: true
                 });
-                text(LEFT + 405, y + 11.5, safeTime(interval), {
+                text(LEFT + 405, y + 11, safeTime(interval), {
                     size: 7.2, color: intervalColor
                 });
-                line(LEFT + 7, y + 16, RIGHT - 7, y + 16, COLORS.line, 0.35);
-                y += 17;
+                if (interval !== null) {
+                    const origin = split.intervalFromLabel || "Start";
+                    text(LEFT + 405, y + 20, "ab " + origin, {
+                        size: 5.2, color: intervalColor
+                    });
+                }
+                line(LEFT + 7, y + 23, RIGHT - 7, y + 23, COLORS.line, 0.35);
+                y += 24;
             });
             y += 4;
         }
