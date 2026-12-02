@@ -119,16 +119,21 @@ function getDaySplitStats(runs) {
         }
     }));
     return Array.from(splitMap.values()).map((item) => {
-        const min = item.intervals.length ? Math.min(...item.intervals) : null;
-        const max = item.intervals.length ? Math.max(...item.intervals) : null;
+        const bestRunning = item.running.length ? Math.min(...item.running) : null;
+        const worstRunning = item.running.length ? Math.max(...item.running) : null;
+        const bestInterval = item.intervals.length ? Math.min(...item.intervals) : null;
+        const worstInterval = item.intervals.length ? Math.max(...item.intervals) : null;
         return {
             id: item.id,
             label: item.label,
             averageRunningMilliseconds: average(item.running),
             averageIntervalMilliseconds: average(item.intervals),
-            bestIntervalMilliseconds: min,
-            worstIntervalMilliseconds: max,
-            canCompare: item.intervals.length > 1 && min !== max
+            bestRunningMilliseconds: bestRunning,
+            worstRunningMilliseconds: worstRunning,
+            bestIntervalMilliseconds: bestInterval,
+            worstIntervalMilliseconds: worstInterval,
+            canCompareRunning: item.running.length > 1 && bestRunning !== worstRunning,
+            canCompareInterval: item.intervals.length > 1 && bestInterval !== worstInterval
         };
     });
 }
@@ -152,18 +157,29 @@ export function calculateTrainingDaySummary(day) {
     };
 }
 
-function buildIntervalComparison(runs) {
+function buildSplitComparison(runs) {
     const map = new Map();
     runs.forEach((run) => (Array.isArray(run.splits) ? run.splits : []).forEach((split) => {
-        if (!split || typeof split.id !== "string"
-            || !Number.isSafeInteger(split.intervalMilliseconds) || split.intervalMilliseconds < 0) return;
-        if (!map.has(split.id)) map.set(split.id, {
-            min: split.intervalMilliseconds,
-            max: split.intervalMilliseconds
-        });
+        if (!split || typeof split.id !== "string") return;
+        if (!map.has(split.id)) {
+            map.set(split.id, {
+                runningMin: null, runningMax: null,
+                intervalMin: null, intervalMax: null
+            });
+        }
         const item = map.get(split.id);
-        item.min = Math.min(item.min, split.intervalMilliseconds);
-        item.max = Math.max(item.max, split.intervalMilliseconds);
+        if (Number.isSafeInteger(split.runningMilliseconds) && split.runningMilliseconds >= 0) {
+            item.runningMin = item.runningMin === null ? split.runningMilliseconds
+                : Math.min(item.runningMin, split.runningMilliseconds);
+            item.runningMax = item.runningMax === null ? split.runningMilliseconds
+                : Math.max(item.runningMax, split.runningMilliseconds);
+        }
+        if (Number.isSafeInteger(split.intervalMilliseconds) && split.intervalMilliseconds >= 0) {
+            item.intervalMin = item.intervalMin === null ? split.intervalMilliseconds
+                : Math.min(item.intervalMin, split.intervalMilliseconds);
+            item.intervalMax = item.intervalMax === null ? split.intervalMilliseconds
+                : Math.max(item.intervalMax, split.intervalMilliseconds);
+        }
     }));
     return map;
 }
@@ -306,23 +322,36 @@ function createPageWriter() {
             splits.forEach((split) => {
                 ensureSpace(25);
                 const compare = comparisons.get(split.id);
-                const interval = Number.isSafeInteger(split.intervalMilliseconds)
-                    ? split.intervalMilliseconds : null;
+                const running = Number.isSafeInteger(split.runningMilliseconds) ? split.runningMilliseconds : null;
+                const interval = Number.isSafeInteger(split.intervalMilliseconds) ? split.intervalMilliseconds : null;
+                let runningColor = COLORS.ink;
+                let runningFill = null;
                 let intervalColor = COLORS.ink;
                 let intervalFill = null;
-                if (compare && compare.min !== compare.max && interval !== null) {
-                    if (interval === compare.min) {
+
+                if (compare && running !== null && compare.runningMin !== compare.runningMax) {
+                    if (running === compare.runningMin) {
+                        runningColor = COLORS.green;
+                        runningFill = COLORS.greenSoft;
+                    } else if (running === compare.runningMax) {
+                        runningColor = COLORS.red;
+                        runningFill = COLORS.redSoft;
+                    }
+                }
+                if (compare && interval !== null && compare.intervalMin !== compare.intervalMax) {
+                    if (interval === compare.intervalMin) {
                         intervalColor = COLORS.green;
                         intervalFill = COLORS.greenSoft;
-                    } else if (interval === compare.max) {
+                    } else if (interval === compare.intervalMax) {
                         intervalColor = COLORS.red;
                         intervalFill = COLORS.redSoft;
                     }
                 }
+                if (runningFill) rect(LEFT + 265, y + 1, 124, 22, runningFill);
                 if (intervalFill) rect(LEFT + 400, y + 1, 112, 22, intervalFill);
                 text(LEFT + 8, y + 12, split.label || split.id, { size: 7.2 });
-                text(LEFT + 270, y + 12, safeTime(split.runningMilliseconds), {
-                    size: 7.2, bold: true
+                text(LEFT + 270, y + 12, safeTime(running), {
+                    size: 7.2, bold: true, color: runningColor
                 });
                 text(LEFT + 405, y + 11, safeTime(interval), {
                     size: 7.2, color: intervalColor
@@ -405,29 +434,36 @@ function createPageWriter() {
             size: 7.1, bold: true, color: COLORS.cyan
         });
         y += 15;
-        rect(LEFT, y, CONTENT_WIDTH, 18, COLORS.soft);
-        text(LEFT + 7, y + 12, "MESSPUNKT", { size: 6, bold: true, color: COLORS.muted });
-        text(LEFT + 205, y + 12, "Ø LAUFZEIT", { size: 6, bold: true, color: COLORS.muted });
-        text(LEFT + 305, y + 12, "Ø ABSCHNITT", { size: 6, bold: true, color: COLORS.muted });
-        text(LEFT + 414, y + 12, "BEST / LANGSAM", { size: 5.8, bold: true, color: COLORS.muted });
-        y += 18;
+        rect(LEFT, y, CONTENT_WIDTH, 25, COLORS.soft);
+        text(LEFT + 7, y + 10, "MESSPUNKT", { size: 5.6, bold: true, color: COLORS.muted });
+        text(LEFT + 165, y + 10, "Ø LAUFZEIT", { size: 5.6, bold: true, color: COLORS.muted });
+        text(LEFT + 260, y + 10, "Ø ABSCHNITT", { size: 5.6, bold: true, color: COLORS.muted });
+        text(LEFT + 340, y + 10, "BEST / LANGSAM", { size: 5.0, bold: true, color: COLORS.muted });
+        text(LEFT + 340, y + 19, "LAUFZEIT", { size: 4.8, bold: true, color: COLORS.muted });
+        text(LEFT + 450, y + 10, "BEST / LANGSAM", { size: 4.7, bold: true, color: COLORS.muted });
+        text(LEFT + 450, y + 19, "ABSCHNITT", { size: 4.8, bold: true, color: COLORS.muted });
+        y += 25;
 
         stats.splitStats.forEach((split) => {
             ensureSpace(17);
-            text(LEFT + 7, y + 11, split.label, { size: 6.8 });
-            text(LEFT + 205, y + 11, safeTime(split.averageRunningMilliseconds), {
-                size: 6.8, bold: true
+            text(LEFT + 7, y + 11, split.label, { size: 6.4 });
+            text(LEFT + 165, y + 11, safeTime(split.averageRunningMilliseconds), {
+                size: 6.3, bold: true
             });
-            text(LEFT + 305, y + 11, safeTime(split.averageIntervalMilliseconds), { size: 6.8 });
-            const pair = split.bestIntervalMilliseconds === null
+            text(LEFT + 260, y + 11, safeTime(split.averageIntervalMilliseconds), { size: 6.3 });
+            const runningPair = split.bestRunningMilliseconds === null
+                ? "—"
+                : safeTime(split.bestRunningMilliseconds) + " / " + safeTime(split.worstRunningMilliseconds);
+            const intervalPair = split.bestIntervalMilliseconds === null
                 ? "—"
                 : safeTime(split.bestIntervalMilliseconds) + " / " + safeTime(split.worstIntervalMilliseconds);
-            text(LEFT + 414, y + 11, pair, { size: 5.8, color: COLORS.muted });
+            text(LEFT + 340, y + 11, runningPair, { size: 5.1, color: COLORS.muted });
+            text(LEFT + 450, y + 11, intervalPair, { size: 5.1, color: COLORS.muted });
             line(LEFT + 6, y + 16, RIGHT - 6, y + 16, COLORS.line, 0.35);
             y += 17;
         });
         y += 5;
-        text(LEFT + 2, y + 8, "Grün = schnellster Abschnitt · Rot = langsamster Abschnitt (je Messpunkt)", {
+        text(LEFT + 2, y + 8, "Grün = schnellster Wert · Rot = langsamster Wert (je Messpunkt und Zeitart)", {
             size: 6.1, color: COLORS.muted
         });
         y += 15;
@@ -459,7 +495,7 @@ function createPageWriter() {
             const normalizedDay = { date: day.date, runs: runs };
             beginDay(normalizedDay);
             sectionTitle("Laufübersicht");
-            const comparisons = buildIntervalComparison(runs);
+            const comparisons = buildSplitComparison(runs);
             runs.forEach((run, index) => drawRun(run, index, comparisons));
             drawSummary(normalizedDay);
         });
