@@ -293,7 +293,10 @@ export function initBwgTraining() {
             if (preset && typeof preset.ratingOptionId === "string") presetMap.set(preset.ratingOptionId, preset);
         });
         (localSettings.teamPresets || []).forEach((preset) => {
-            if (preset && typeof preset.ratingOptionId === "string" && !presetMap.has(preset.ratingOptionId)) {
+            if (!preset || typeof preset.ratingOptionId !== "string") return;
+            const existing = presetMap.get(preset.ratingOptionId);
+            const hasSelections = (item) => Object.values(item?.positionTagIds || {}).some(Boolean);
+            if (!existing || (!hasSelections(existing) && hasSelections(preset))) {
                 presetMap.set(preset.ratingOptionId, preset);
             }
         });
@@ -1211,8 +1214,8 @@ export function initBwgTraining() {
                         if (checkbox.checked) selected.add(option.id);
                         else selected.delete(option.id);
                         wizard.selectedTagIds[group.id] = Array.from(selected);
-                        if (group.id === "rating" && checkbox.checked && selected.size === 1) {
-                            applyTeamPreset(option.id, false);
+                        if (group.id === "rating") {
+                            if (checkbox.checked && selected.size === 1) applyTeamPreset(option.id, false);
                             renderTagGroups();
                         }
                     });
