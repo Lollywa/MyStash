@@ -79,6 +79,7 @@ export function initBwgTraining() {
         leaderboardPane: get("bwgLeaderboardPane"),
         statisticsPane: get("bwgStatisticsPane"),
         openSettingsBtn: get("bwgOpenSettingsBtn"),
+        calendarHomeBtn: get("bwgCalendarHomeBtn"),
         openStatisticsBtn: get("bwgOpenStatisticsBtn"),
         statisticsBackBtn: get("bwgStatisticsBackBtn"),
         statisticsPeriod: get("bwgStatisticsPeriod"),
@@ -202,6 +203,10 @@ export function initBwgTraining() {
 
     function setCloudStatus(message, isError = false) {
         if (elements.cloudStatus) setFeedback(elements.cloudStatus, message, isError);
+        if (elements.cloudBadge) {
+            elements.cloudBadge.dataset.state = isError ? "error" : state.cloudReady ? "online" : "offline";
+            elements.cloudBadge.title = message;
+        }
     }
 
     function persist() {
@@ -320,7 +325,9 @@ export function initBwgTraining() {
         if (!session) {
             state.cloudReady = false;
             state.cloudUser = null;
+            elements.databasePanel.classList.remove("hidden");
             elements.openSettingsBtn.disabled = true;
+            elements.calendarHomeBtn.disabled = true;
             elements.openLeaderboardBtn.disabled = true;
             elements.openStatisticsBtn.disabled = true;
             elements.cloudSignedIn.classList.add("hidden");
@@ -349,7 +356,9 @@ export function initBwgTraining() {
             state.runs = mergeById(normalizedRemote.runs, local.runs);
             state.cloudUser = session.user;
             state.cloudReady = true;
+            elements.databasePanel.classList.add("hidden");
             elements.openSettingsBtn.disabled = false;
+            elements.calendarHomeBtn.disabled = false;
             elements.openLeaderboardBtn.disabled = false;
             elements.openStatisticsBtn.disabled = false;
 
@@ -373,7 +382,9 @@ export function initBwgTraining() {
         } catch (error) {
             console.error("Bewerbsgruppen-Training: Cloud-Daten konnten nicht geladen werden:", error);
             state.cloudReady = false;
+            elements.databasePanel.classList.remove("hidden");
             elements.openSettingsBtn.disabled = true;
+            elements.calendarHomeBtn.disabled = true;
             elements.openLeaderboardBtn.disabled = true;
             elements.openStatisticsBtn.disabled = true;
             elements.cloudSignedIn.classList.add("hidden");
@@ -390,8 +401,20 @@ export function initBwgTraining() {
         elements.settingsPane.classList.toggle("hidden", pane !== "settings");
         elements.leaderboardPane.classList.toggle("hidden", pane !== "leaderboard");
         elements.statisticsPane.classList.toggle("hidden", pane !== "statistics");
-        elements.openLeaderboardBtn.disabled = !state.cloudReady || pane !== "calendar";
-        elements.openStatisticsBtn.disabled = !state.cloudReady || pane !== "calendar";
+        elements.calendarHomeBtn.disabled = !state.cloudReady;
+        elements.openLeaderboardBtn.disabled = !state.cloudReady;
+        elements.openStatisticsBtn.disabled = !state.cloudReady;
+        elements.openSettingsBtn.disabled = !state.cloudReady;
+        [
+            [elements.calendarHomeBtn, "calendar"],
+            [elements.openLeaderboardBtn, "leaderboard"],
+            [elements.openStatisticsBtn, "statistics"],
+            [elements.openSettingsBtn, "settings"]
+        ].forEach(([button, target]) => {
+            button.classList.toggle("is-active", pane === target);
+            if (pane === target) button.setAttribute("aria-current", "page");
+            else button.removeAttribute("aria-current");
+        });
         if (pane === "locked") {
             elements.calendarPane.classList.add("hidden");
             elements.wizardPane.classList.add("hidden");
@@ -1875,6 +1898,7 @@ export function initBwgTraining() {
     });
     elements.addRunBtn.addEventListener("click", () => openWizard());
     elements.openSettingsBtn.addEventListener("click", openSettings);
+    elements.calendarHomeBtn.addEventListener("click", () => showPane("calendar"));
     elements.openLeaderboardBtn.addEventListener("click", () => showPane("leaderboard"));
     elements.openStatisticsBtn.addEventListener("click", () => showPane("statistics"));
     elements.statisticsBackBtn.addEventListener("click", () => showPane("calendar"));
@@ -2019,7 +2043,7 @@ export function initBwgTraining() {
     })();
 
     [
-        elements.openSettingsBtn, elements.openLeaderboardBtn, elements.openStatisticsBtn,
+        elements.openSettingsBtn, elements.calendarHomeBtn, elements.openLeaderboardBtn, elements.openStatisticsBtn,
         elements.statisticsBackBtn, elements.leaderboardBackBtn, elements.resetStatisticsFiltersBtn,
         elements.resetLeaderboardFiltersBtn, elements.prevMonthBtn, elements.nextMonthBtn, elements.todayBtn,
         elements.addRunBtn, elements.wizardCancelBtn, elements.wizardPrevBtn, elements.wizardSkipBtn,
@@ -2032,6 +2056,7 @@ export function initBwgTraining() {
 
     // No training runs are written to local storage anymore; it is read once for cloud migration only.
     elements.openSettingsBtn.disabled = true;
+    elements.calendarHomeBtn.disabled = true;
     showPane("locked");
     return readLastActiveView();
 }
