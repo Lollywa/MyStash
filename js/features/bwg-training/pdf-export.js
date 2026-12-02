@@ -210,7 +210,7 @@ function createPageWriter() {
         text(RIGHT - 100, 25, "TRAININGSREPORT", { size: 6.6, bold: true, color: COLORS.muted });
         line(LEFT, 35, RIGHT, 35);
         y = 52;
-        if (currentDay) drawDayHeading(continued);
+        if (currentDay && continued) drawDayHeading(true);
     }
 
     function newPage(continued = false) {
