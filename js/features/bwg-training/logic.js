@@ -192,6 +192,28 @@ function normalizeTeamSettings(sharedTagsValue, positionsValue, legacyTeamOption
     return { teamTags, teamPositions, idMap };
 }
 
+function normalizeTeamPresets(value, ratingOptions, teamTags, teamPositions) {
+    const savedByRating = new Map(
+        (Array.isArray(value) ? value : [])
+            .filter((preset) => preset && typeof preset.ratingOptionId === "string")
+            .map((preset) => [preset.ratingOptionId, preset])
+    );
+    const allowedTagIds = new Set(teamTags.map((tag) => tag.id));
+    return ratingOptions.map((rating) => {
+        const saved = savedByRating.get(rating.id);
+        const positionTagIds = {};
+        teamPositions.forEach((position) => {
+            const tagId = saved?.positionTagIds?.[position.id];
+            if (typeof tagId === "string"
+                && allowedTagIds.has(tagId)
+                && (position.tagIds || []).includes(tagId)) {
+                positionTagIds[position.id] = tagId;
+            }
+        });
+        return { ratingOptionId: rating.id, positionTagIds };
+    });
+}
+
 function normalizeRun(run, teamTagIdMap = null) {
     if (!run || typeof run.id !== "string" || !isValidDateKey(run.date)
         || !Number.isSafeInteger(run.overallMilliseconds) || run.overallMilliseconds < 0) return null;
@@ -317,12 +339,19 @@ export function normalizeTrainingData(raw) {
         savedTeamGroup?.options || [],
         source.runs || []
     );
+    const tagGroups = normalizeTagGroups(source.settings?.tagGroups);
     const settings = {
         splitDefinitions: normalizeSplitDefinitions(source.settings?.splitDefinitions),
         faultDefinitions: normalizeFaultDefinitions(source.settings?.faultDefinitions),
-        tagGroups: normalizeTagGroups(source.settings?.tagGroups),
+        tagGroups,
         teamTags: teamSettings.teamTags,
-        teamPositions: teamSettings.teamPositions
+        teamPositions: teamSettings.teamPositions,
+        teamPresets: normalizeTeamPresets(
+            source.settings?.teamPresets,
+            tagGroups.find((group) => group.id === "rating")?.options || [],
+            teamSettings.teamTags,
+            teamSettings.teamPositions
+        )
     };
 
     const version = Number(source.version || 0);
@@ -614,14 +643,19 @@ export function getTrainingStatistics(runs, filters = {}, today = new Date()) {
             if (!split || typeof split.id !== "string") return;
             if (!splitMap.has(split.id)) splitMap.set(split.id, {
                 id: split.id, label: split.label || split.id,
-                runningTotal: 0, runningCount: 0, intervalTotal: 0, intervalCount: 0
+                runningTotal: 0, runningCount: 0, runningBest: null,
+                intervalTotal: 0, intervalCount: 0, intervalBest: null
             });
             const item = splitMap.get(split.id);
             if (Number.isSafeInteger(split.runningMilliseconds) && split.runningMilliseconds >= 0) {
                 item.runningTotal += split.runningMilliseconds; item.runningCount += 1;
+                item.runningBest = item.runningBest === null
+                    ? split.runningMilliseconds : Math.min(item.runningBest, split.runningMilliseconds);
             }
             if (Number.isSafeInteger(split.intervalMilliseconds) && split.intervalMilliseconds >= 0) {
                 item.intervalTotal += split.intervalMilliseconds; item.intervalCount += 1;
+                item.intervalBest = item.intervalBest === null
+                    ? split.intervalMilliseconds : Math.min(item.intervalBest, split.intervalMilliseconds);
             }
         });
 
@@ -658,7 +692,9 @@ export function getTrainingStatistics(runs, filters = {}, today = new Date()) {
         runningCount: item.runningCount,
         averageRunningMilliseconds: average(item.runningTotal, item.runningCount),
         intervalCount: item.intervalCount,
-        averageIntervalMilliseconds: average(item.intervalTotal, item.intervalCount)
+        averageIntervalMilliseconds: average(item.intervalTotal, item.intervalCount),
+        bestRunningMilliseconds: item.runningBest,
+        bestIntervalMilliseconds: item.intervalBest
     }));
     const faultStats = Array.from(faultMap.values()).map((item) => ({
         id: item.id, label: item.label, count: item.count, totalPenaltyMilliseconds: item.penaltyTotal
