@@ -154,6 +154,7 @@ export function initBwgTraining() {
         teamTagSettingsRows: get("bwgTeamTagSettingsRows"),
         addTeamTagBtn: get("bwgAddTeamTagBtn"),
         teamPositionSettingsRows: get("bwgTeamPositionSettingsRows"),
+        teamPresetSettingsRows: get("bwgTeamPresetSettingsRows"),
         addTagOptionBtns: {
             suction: get("bwgAddSuctionTagBtn"),
             rating: get("bwgAddRatingTagBtn")
@@ -1499,8 +1500,23 @@ export function initBwgTraining() {
         return actions;
     }
 
+    function ensureDraftTeamPresets(draft) {
+        const ratingOptions = draft.tagGroups.find((group) => group.id === "rating")?.options || [];
+        const existing = new Map((draft.teamPresets || []).map((preset) => [preset.ratingOptionId, preset]));
+        draft.teamPresets = ratingOptions.map((rating) => {
+            const saved = existing.get(rating.id);
+            const positionTagIds = {};
+            draft.teamPositions.forEach((position) => {
+                const tagId = saved?.positionTagIds?.[position.id];
+                if (tagId && (position.tagIds || []).includes(tagId)) positionTagIds[position.id] = tagId;
+            });
+            return { ratingOptionId: rating.id, positionTagIds };
+        });
+    }
+
     function renderSettings() {
         const draft = state.settingsDraft;
+        ensureDraftTeamPresets(draft);
         elements.splitSettingsRows.replaceChildren();
         draft.splitDefinitions.forEach((definition, index) => {
             const row = document.createElement("div");
@@ -1633,11 +1649,61 @@ export function initBwgTraining() {
                 selectedIds: position.tagIds || [],
                 placeholder: "Tags zuweisen",
                 emptyLabel: "Zuerst Tags anlegen",
-                onChange: (selected) => { position.tagIds = selected; }
+                onChange: (selected) => {
+                    position.tagIds = selected;
+                    renderSettings();
+                }
             });
             header.append(heading);
             section.append(header, dropdown);
             elements.teamPositionSettingsRows.appendChild(section);
+        });
+
+        elements.teamPresetSettingsRows.replaceChildren();
+        const ratingOptions = draft.tagGroups.find((group) => group.id === "rating")?.options || [];
+        if (!ratingOptions.length) {
+            const empty = document.createElement("p");
+            empty.className = "bwg-no-faults";
+            empty.textContent = "Lege zuerst im Bereich Wertung mindestens eine Wertung an. Für jede Wertung kannst du anschließend eine eigene Mannschafts-Vorlage definieren.";
+            elements.teamPresetSettingsRows.appendChild(empty);
+        }
+        draft.teamPresets.forEach((preset) => {
+            const rating = ratingOptions.find((option) => option.id === preset.ratingOptionId);
+            if (!rating) return;
+            const section = document.createElement("section");
+            section.className = "bwg-team-preset-card";
+            const heading = document.createElement("h5");
+            heading.textContent = "Wertung · " + rating.label;
+            const grid = document.createElement("div");
+            grid.className = "bwg-team-preset-grid";
+            draft.teamPositions.forEach((position) => {
+                const field = document.createElement("label");
+                field.className = "bwg-team-preset-field";
+                const label = document.createElement("span");
+                label.textContent = position.label;
+                const select = document.createElement("select");
+                select.className = "bwg-settings-input";
+                select.setAttribute("aria-label", rating.label + " · " + position.label);
+                const noTag = document.createElement("option");
+                noTag.value = "";
+                noTag.textContent = "Kein Standard";
+                select.appendChild(noTag);
+                draft.teamTags.filter((tag) => (position.tagIds || []).includes(tag.id)).forEach((tag) => {
+                    const option = document.createElement("option");
+                    option.value = tag.id;
+                    option.textContent = tag.label;
+                    select.appendChild(option);
+                });
+                select.value = preset.positionTagIds[position.id] || "";
+                select.addEventListener("change", () => {
+                    if (select.value) preset.positionTagIds[position.id] = select.value;
+                    else delete preset.positionTagIds[position.id];
+                });
+                field.append(label, select);
+                grid.appendChild(field);
+            });
+            section.append(heading, grid);
+            elements.teamPresetSettingsRows.appendChild(section);
         });
     }
 
@@ -1653,6 +1719,10 @@ export function initBwgTraining() {
             teamPositions: state.settings.teamPositions.map((position) => ({
                 ...position,
                 tagIds: [...(position.tagIds || [])]
+            })),
+            teamPresets: (state.settings.teamPresets || []).map((preset) => ({
+                ratingOptionId: preset.ratingOptionId,
+                positionTagIds: { ...(preset.positionTagIds || {}) }
             }))
         };
         setFeedback(elements.settingsFeedback, "");
@@ -1758,8 +1828,22 @@ export function initBwgTraining() {
             return;
         }
 
+        const ratingOptionIds = new Set(tagGroups.find((group) => group.id === "rating")?.options.map((option) => option.id) || []);
+        const validPositionTagIds = new Map(teamPositions.map((position) => [position.id, new Set(position.tagIds)]));
+        const teamPresets = draft.teamPresets
+            .filter((preset) => ratingOptionIds.has(preset.ratingOptionId))
+            .map((preset) => {
+                const positionTagIds = {};
+                teamPositions.forEach((position) => {
+                    const tagId = preset.positionTagIds?.[position.id];
+                    if (tagId && validPositionTagIds.get(position.id).has(tagId)) {
+                        positionTagIds[position.id] = tagId;
+                    }
+                });
+                return { ratingOptionId: preset.ratingOptionId, positionTagIds };
+            });
         const previousSettings = state.settings;
-        state.settings = { splitDefinitions: splits, faultDefinitions: faults, tagGroups, teamTags, teamPositions };
+        state.settings = { splitDefinitions: splits, faultDefinitions: faults, tagGroups, teamTags, teamPositions, teamPresets };
         const saved = await persist();
         if (!saved) {
             state.settings = previousSettings;
