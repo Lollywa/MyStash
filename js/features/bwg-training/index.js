@@ -726,15 +726,15 @@ export function initBwgTraining() {
 
             const summary = document.createElement("summary");
             summary.className = "bwg-run-card-summary";
-            summary.setAttribute("aria-label", `Lauf ${runNumber} · ${formatMilliseconds(run.overallMilliseconds)} · Details öffnen`);
+            summary.setAttribute("aria-label", `Lauf ${runNumber} · ${run.dnf === true ? "DNF" : formatMilliseconds(run.overallMilliseconds)} · Details öffnen`);
 
             const title = document.createElement("strong");
             title.className = "bwg-run-summary-title";
             title.textContent = `Lauf ${runNumber}`;
 
             const time = document.createElement("strong");
-            time.className = "bwg-run-summary-time";
-            time.textContent = formatMilliseconds(run.overallMilliseconds);
+            time.className = "bwg-run-summary-time" + (run.dnf === true ? " bwg-run-summary-dnf" : "");
+            time.textContent = run.dnf === true ? "DNF" : formatMilliseconds(run.overallMilliseconds);
 
             const penalty = document.createElement("span");
             const penaltyMilliseconds = Number.isSafeInteger(run.penaltyMilliseconds) && run.penaltyMilliseconds > 0
@@ -763,13 +763,16 @@ export function initBwgTraining() {
             const label = document.createElement("span");
             label.textContent = "Gesamtzeit";
             const value = document.createElement("strong");
-            value.textContent = formatMilliseconds(run.overallMilliseconds);
+            value.className = run.dnf === true ? "bwg-run-overall-dnf" : "";
+            value.textContent = run.dnf === true ? "DNF" : formatMilliseconds(run.overallMilliseconds);
             times.append(label, document.createElement("br"), value);
             const result = document.createElement("div");
             result.className = "bwg-run-result";
-            result.textContent = penaltyMilliseconds > 0
-                ? `Mit Strafe: ${formatMilliseconds(run.resultMilliseconds)}`
-                : "Keine Strafzeit";
+            result.textContent = run.dnf === true
+                ? "Lauf nicht beendet"
+                : penaltyMilliseconds > 0
+                    ? `Mit Strafe: ${formatMilliseconds(run.resultMilliseconds)}`
+                    : "Keine Strafzeit";
             overall.append(times, result);
 
             const splitList = document.createElement("div");
@@ -860,6 +863,11 @@ export function initBwgTraining() {
                 elements.intervalValue.textContent = "—";
                 return;
             }
+            if (current === 0) {
+                elements.intervalValue.textContent = "Übersprungen";
+                setFeedback(elements.splitFeedback, "");
+                return;
+            }
             if (previous !== null && current < previous) {
                 elements.intervalValue.textContent = "—";
                 setFeedback(elements.splitFeedback, "Die laufende Zeit darf nicht kleiner als die letzte Messung sein.", true);
@@ -908,8 +916,11 @@ export function initBwgTraining() {
     function renderWizardSummary() {
         const wizard = state.wizard;
         const isEditingSavedRun = Boolean(wizard.existingRun);
+        const isDnf = wizard.dnf === true;
         elements.wizardEyebrow.textContent = isEditingSavedRun ? "LAUF BEARBEITEN" : "LAUF ABSCHLIESSEN";
-        elements.wizardHeading.textContent = isEditingSavedRun ? "Zeitübersicht" : "Lauf abschließen";
+        elements.wizardHeading.textContent = isDnf
+            ? "Lauf abschließen · DNF"
+            : isEditingSavedRun ? "Zeitübersicht" : "Lauf abschließen";
         elements.wizardProgress.textContent = isEditingSavedRun
             ? wizard.definitions.length + " Messpunkte"
             : wizard.definitions.length + " / " + wizard.definitions.length + " · Übersicht";
@@ -950,13 +961,22 @@ export function initBwgTraining() {
             elements.wizardSplitSummary.appendChild(row);
         });
 
-        if (!wizard.overallTouched && !isEditingSavedRun) {
-            const finalSplit = wizard.definitions[wizard.definitions.length - 1];
-            const finalTime = finalSplit ? wizard.splitValues[finalSplit.id] : null;
-            if (Number.isSafeInteger(finalTime)) {
-                elements.overallInput.value = formatInputMilliseconds(finalTime);
+        elements.overallInput.disabled = isDnf;
+        elements.overallInput.placeholder = isDnf ? "DNF – keine Endzeit" : "z. B. 42,80";
+        if (isDnf) {
+            wizard.overallTime = "";
+            elements.overallInput.value = "";
+        } else {
+            elements.overallInput.value = wizard.overallTime || "";
+            if (!wizard.overallTouched && !isEditingSavedRun) {
+                const finalSplit = wizard.definitions[wizard.definitions.length - 1];
+                const finalTime = finalSplit ? wizard.splitValues[finalSplit.id] : null;
+                if (Number.isSafeInteger(finalTime)) {
+                    wizard.overallTime = formatInputMilliseconds(finalTime);
+                    elements.overallInput.value = wizard.overallTime;
+                }
+                wizard.overallTouched = true;
             }
-            wizard.overallTouched = true;
         }
         renderFaultOptions();
         renderTagGroups();
@@ -1315,9 +1335,10 @@ export function initBwgTraining() {
         appendStatisticsCard(elements.statisticsCards, "Läufe gesamt", String(stats.totalRuns), "Passend zu den aktuellen Filtern");
         appendStatisticsCard(elements.statisticsCards, "Ohne Fehler", String(stats.cleanRuns), "Fehlerfreie Läufe");
         appendStatisticsCard(elements.statisticsCards, "Mit Fehler", String(stats.errorRuns), "Mindestens ein Fehler / Strafpunkt");
-        appendStatisticsCard(elements.statisticsCards, "Fehlerfrei-Quote", stats.cleanPercentage.toFixed(1).replace(".", ",") + " %", "Anteil fehlerfreier Läufe");
-        appendStatisticsCard(elements.statisticsCards, "Ø Laufzeit", formatMilliseconds(stats.averageOverallMilliseconds), "Gemessene Zeit ohne Strafsekunden");
-        appendStatisticsCard(elements.statisticsCards, "Ø inkl. Strafe", formatMilliseconds(stats.averageResultMilliseconds), "Laufzeit plus Strafsekunden");
+        appendStatisticsCard(elements.statisticsCards, "DNF", String(stats.dnfRuns), "Läufe ohne erreichte Ziel-Zwischenzeit");
+        appendStatisticsCard(elements.statisticsCards, "Fehlerfrei-Quote", stats.cleanPercentage.toFixed(1).replace(".", ",") + " %", "Anteil beendeter, fehlerfreier Läufe");
+        appendStatisticsCard(elements.statisticsCards, "Ø Laufzeit", formatMilliseconds(stats.averageOverallMilliseconds), "DNF-Läufe ausgeschlossen");
+        appendStatisticsCard(elements.statisticsCards, "Ø inkl. Strafe", formatMilliseconds(stats.averageResultMilliseconds), "Nur beendete Läufe");
         appendStatisticsCard(elements.statisticsCards, "Schnellster Lauf", formatMilliseconds(stats.fastestResultMilliseconds), "Inklusive Strafsekunden");
 
         elements.statisticsSplits.replaceChildren();
@@ -1673,8 +1694,9 @@ export function initBwgTraining() {
             definitions,
             splitValues,
             stepIndex: existingRun ? definitions.length : 0,
-            overallTime: existingRun ? formatInputMilliseconds(existingRun.overallMilliseconds) : "",
+            overallTime: existingRun && existingRun.dnf !== true ? formatInputMilliseconds(existingRun.overallMilliseconds) : "",
             overallTouched: Boolean(existingRun),
+            dnf: existingRun?.dnf === true,
             selectedFaultIds: new Set(existingRun?.faults.map((fault) => fault.id) || []),
             selectedTagIds,
             legacyTeamTags,
@@ -1699,8 +1721,8 @@ export function initBwgTraining() {
         const definition = wizard.definitions[wizard.stepIndex];
         try {
             const value = parseSecondsToMilliseconds(elements.runningTimeInput.value);
-            if (value === null) {
-                setFeedback(elements.splitFeedback, "Bitte eine Zeit eingeben oder den Messpunkt überspringen.", true);
+            if (value === null || value === 0) {
+                skipSplit();
                 return;
             }
             const previous = selectedPreviousTime(wizard.stepIndex);
@@ -1708,7 +1730,16 @@ export function initBwgTraining() {
                 setFeedback(elements.splitFeedback, "Die laufende Zeit darf nicht kleiner als die letzte Messung sein.", true);
                 return;
             }
+            const wasDnf = wizard.dnf === true;
             wizard.splitValues[definition.id] = value;
+            if (wizard.stepIndex === wizard.definitions.length - 1) {
+                wizard.dnf = false;
+                if (wasDnf) {
+                    wizard.overallTime = formatInputMilliseconds(value);
+                    wizard.overallTouched = true;
+                    elements.overallInput.value = wizard.overallTime;
+                }
+            }
             setFeedback(elements.splitFeedback, "");
             wizard.stepIndex = wizard.existingRun ? wizard.definitions.length : wizard.stepIndex + 1;
             renderWizard();
@@ -1719,7 +1750,13 @@ export function initBwgTraining() {
 
     function skipSplit() {
         const wizard = state.wizard;
+        const isFinalSplit = wizard.stepIndex === wizard.definitions.length - 1;
         wizard.splitValues[wizard.definitions[wizard.stepIndex].id] = null;
+        if (isFinalSplit) {
+            wizard.dnf = true;
+            wizard.overallTime = "";
+            elements.overallInput.value = "";
+        }
         triggerHapticFeedback("tap");
         wizard.stepIndex = wizard.existingRun ? wizard.definitions.length : wizard.stepIndex + 1;
         renderWizard();
@@ -1760,6 +1797,7 @@ export function initBwgTraining() {
                 splitDefinitions: wizard.definitions,
                 splitValues,
                 overallTime: elements.overallInput.value,
+                dnf: wizard.dnf,
                 selectedFaultIds,
                 faultDefinitions,
                 tagGroups: state.settings.tagGroups,
@@ -2258,7 +2296,9 @@ export function initBwgTraining() {
         if (event.key === "Enter") { event.preventDefault(); advanceWizard(); }
     });
     elements.summaryBackBtn.addEventListener("click", backToLastSplit);
-    elements.overallInput.addEventListener("input", () => { if (state.wizard) state.wizard.overallTime = elements.overallInput.value; });
+    elements.overallInput.addEventListener("input", () => {
+        if (state.wizard && state.wizard.dnf !== true) state.wizard.overallTime = elements.overallInput.value;
+    });
     elements.saveRunBtn.addEventListener("click", saveRun);
     elements.settingsCancelBtn.addEventListener("click", () => { state.settingsDraft = null; showPane("calendar"); });
     elements.settingsDiscardBtn.addEventListener("click", () => { state.settingsDraft = null; showPane("calendar"); });

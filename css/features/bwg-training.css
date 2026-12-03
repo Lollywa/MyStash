@@ -1166,3 +1166,10 @@
     .bwg-theoretical-best-summary-value { font-size: 1.25rem; }
     .bwg-theoretical-best-row { padding-block: 11px; }
 }
+
+
+/* DNF status on Feature 04 run cards */
+.bwg-run-summary-time.bwg-run-summary-dnf,
+.bwg-run-overall-dnf {
+    color: var(--color-status-error) !important;
+}

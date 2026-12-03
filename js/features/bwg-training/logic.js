@@ -180,17 +180,19 @@ function normalizeTeamPresets(value, ratingOptions, teamTags, teamPositions) {
 }
 
 function normalizeRun(run, teamTagIdMap = null) {
+    const isDnf = run?.dnf === true;
     if (!run || typeof run.id !== "string" || !isValidDateKey(run.date)
-        || !Number.isSafeInteger(run.overallMilliseconds) || run.overallMilliseconds < 0) return null;
+        || (!isDnf && (!Number.isSafeInteger(run.overallMilliseconds) || run.overallMilliseconds < 0))) return null;
 
     const splits = Array.isArray(run.splits)
         ? run.splits.filter((split) => split && typeof split.id === "string")
             .map((split) => ({
                 id: split.id,
                 label: typeof split.label === "string" ? split.label : split.id,
-                runningMilliseconds: Number.isSafeInteger(split.runningMilliseconds) && split.runningMilliseconds >= 0
+                runningMilliseconds: Number.isSafeInteger(split.runningMilliseconds) && split.runningMilliseconds > 0
                     ? split.runningMilliseconds : null,
-                intervalMilliseconds: Number.isSafeInteger(split.intervalMilliseconds) && split.intervalMilliseconds >= 0
+                intervalMilliseconds: Number.isSafeInteger(split.runningMilliseconds) && split.runningMilliseconds > 0
+                    && Number.isSafeInteger(split.intervalMilliseconds) && split.intervalMilliseconds >= 0
                     ? split.intervalMilliseconds : null,
                 intervalFromLabel: typeof split.intervalFromLabel === "string" ? split.intervalFromLabel : "Start"
             }))
@@ -225,14 +227,15 @@ function normalizeRun(run, teamTagIdMap = null) {
     return {
         id: run.id,
         date: run.date,
-        overallMilliseconds: run.overallMilliseconds,
+        overallMilliseconds: isDnf ? null : run.overallMilliseconds,
+        dnf: isDnf,
         splits,
         faults,
         tags,
         faultPenaltyMilliseconds,
         legacyPenaltyMilliseconds,
         penaltyMilliseconds,
-        resultMilliseconds: run.overallMilliseconds + penaltyMilliseconds,
+        resultMilliseconds: isDnf ? null : run.overallMilliseconds + penaltyMilliseconds,
         faultPoints: Number.isSafeInteger(run.faultPoints) && run.faultPoints >= 0 ? run.faultPoints : 0,
         notes: typeof run.notes === "string" ? run.notes : "",
         createdAt: Number.isFinite(run.createdAt) ? run.createdAt : Date.now(),
@@ -333,6 +336,7 @@ export function buildRun({
     splitDefinitions,
     splitValues = {},
     overallTime,
+    dnf = false,
     selectedFaultIds = [],
     faultDefinitions = [],
     tagGroups = DEFAULT_TAG_GROUPS,
@@ -346,16 +350,18 @@ export function buildRun({
     createdAt
 }, timestamp = Date.now()) {
     if (!isValidDateKey(date)) throw new Error("Bitte ein gültiges Datum auswählen.");
-    const overallMilliseconds = parseSecondsToMilliseconds(overallTime);
-    if (overallMilliseconds === null) throw new Error("Bitte die Gesamtzeit eintragen.");
+    const isDnf = dnf === true;
+    const overallMilliseconds = isDnf ? null : parseSecondsToMilliseconds(overallTime);
+    if (!isDnf && overallMilliseconds === null) throw new Error("Bitte die Gesamtzeit eintragen.");
 
     let previousMeasured = null;
     let previousMeasuredLabel = "Start";
     const splits = splitDefinitions.map((definition) => {
         const rawValue = splitValues[definition.id];
-        const runningMilliseconds = rawValue === null || rawValue === undefined || rawValue === ""
+        const parsedRunningMilliseconds = rawValue === null || rawValue === undefined || rawValue === ""
             ? null
             : Number.isSafeInteger(rawValue) ? rawValue : parseSecondsToMilliseconds(rawValue);
+        const runningMilliseconds = parsedRunningMilliseconds === 0 ? null : parsedRunningMilliseconds;
 
         if (runningMilliseconds !== null && (!Number.isSafeInteger(runningMilliseconds) || runningMilliseconds < 0)) {
             throw new Error(definition.label + ": Ungültige Zeit.");
@@ -377,7 +383,7 @@ export function buildRun({
             intervalFromLabel: runningMilliseconds === null ? "Start" : intervalFromLabel
         };
     });
-    if (previousMeasured !== null && overallMilliseconds < previousMeasured) {
+    if (overallMilliseconds !== null && previousMeasured !== null && overallMilliseconds < previousMeasured) {
         throw new Error("Die Gesamtzeit darf nicht kleiner als die letzte Zwischenzeit sein.");
     }
 
@@ -444,13 +450,14 @@ export function buildRun({
         id: id || createId("run"),
         date,
         overallMilliseconds,
+        dnf: isDnf,
         splits,
         faults,
         tags: selectedTags,
         faultPenaltyMilliseconds,
         legacyPenaltyMilliseconds: safeLegacyPenalty,
         penaltyMilliseconds,
-        resultMilliseconds: overallMilliseconds + penaltyMilliseconds,
+        resultMilliseconds: isDnf ? null : overallMilliseconds + penaltyMilliseconds,
         faultPoints: safeFaultPoints,
         notes: String(notes).trim(),
         createdAt: Number.isFinite(createdAt) ? createdAt : timestamp,
@@ -478,6 +485,7 @@ export function runHasErrors(run) {
 
 /** Gets a comparable time for the selected leaderboard metric. */
 export function getLeaderboardMetric(run, metric = "overall") {
+    if (!run || run.dnf === true) return null;
     if (metric === "overall") {
         const value = Number.isSafeInteger(run?.resultMilliseconds)
             ? run.resultMilliseconds
@@ -530,6 +538,7 @@ export function rankTrainingRuns(runs, filters = {}, today = new Date()) {
 
     return (Array.isArray(runs) ? runs : [])
         .filter((run) => {
+            if (!run || run.dnf === true) return false;
             if (run.date > todayKey) return false;
             if (startDate && run.date < startDate) return false;
             if (filters.includeErrors !== true && runHasErrors(run)) return false;
@@ -614,7 +623,10 @@ export function getTrainingStatistics(runs, filters = {}, today = new Date()) {
         return true;
     });
 
-    const resultTime = (run) => Number.isSafeInteger(run.resultMilliseconds) && run.resultMilliseconds >= 0
+    const dnfRunCount = filteredRuns.filter((run) => run.dnf === true).length;
+    const timedRuns = filteredRuns.filter((run) => run.dnf !== true);
+    const resultTime = (run) => run?.dnf === true ? null
+        : Number.isSafeInteger(run.resultMilliseconds) && run.resultMilliseconds >= 0
         ? run.resultMilliseconds
         : Number.isSafeInteger(run.overallMilliseconds) && run.overallMilliseconds >= 0
             ? run.overallMilliseconds + (Number.isSafeInteger(run.penaltyMilliseconds) && run.penaltyMilliseconds > 0 ? run.penaltyMilliseconds : 0)
@@ -626,14 +638,16 @@ export function getTrainingStatistics(runs, filters = {}, today = new Date()) {
     const tagMaps = { rating: new Map(), suction: new Map(), team: new Map() };
 
     filteredRuns.forEach((run) => {
-        const overall = Number.isSafeInteger(run.overallMilliseconds) && run.overallMilliseconds >= 0
+        const overall = run.dnf !== true && Number.isSafeInteger(run.overallMilliseconds) && run.overallMilliseconds >= 0
             ? run.overallMilliseconds : null;
         const result = resultTime(run);
         if (overall !== null) { overallTotal += overall; overallCount += 1; }
         if (result !== null) { resultTotal += result; resultCount += 1; }
-        if (runHasErrors(run)) errorRuns += 1; else cleanRuns += 1;
+        if (run.dnf !== true) {
+            if (runHasErrors(run)) errorRuns += 1; else cleanRuns += 1;
+        }
 
-        (Array.isArray(run.splits) ? run.splits : []).forEach((split) => {
+        (run.dnf !== true && Array.isArray(run.splits) ? run.splits : []).forEach((split) => {
             if (!split || typeof split.id !== "string") return;
             if (!splitMap.has(split.id)) splitMap.set(split.id, {
                 id: split.id, label: split.label || split.id,
@@ -701,7 +715,7 @@ export function getTrainingStatistics(runs, filters = {}, today = new Date()) {
         })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "de-AT"));
     });
 
-    const ranked = filteredRuns.map((run) => ({ run, time: resultTime(run) }))
+    const ranked = timedRuns.map((run) => ({ run, time: resultTime(run) }))
         .filter((entry) => entry.time !== null)
         .sort((a, b) => a.time - b.time || a.run.date.localeCompare(b.run.date));
     let buckets = [];
@@ -735,18 +749,20 @@ export function getTrainingStatistics(runs, filters = {}, today = new Date()) {
     }
     const trend = buckets.map((bucket) => {
         const items = filteredRuns.filter((run) => run.date >= bucket.start && run.date <= bucket.end);
-        const clean = items.filter((run) => !runHasErrors(run)).length;
-        const times = items.map((run) => run.overallMilliseconds).filter((value) => Number.isSafeInteger(value) && value >= 0);
+        const timedItems = items.filter((run) => run.dnf !== true);
+        const clean = timedItems.filter((run) => !runHasErrors(run)).length;
+        const times = timedItems.map((run) => run.overallMilliseconds).filter((value) => Number.isSafeInteger(value) && value >= 0);
         return {
             label: bucket.label, count: items.length,
-            cleanPercentage: items.length ? Math.round(clean / items.length * 1000) / 10 : 0,
+            cleanPercentage: timedItems.length ? Math.round(clean / timedItems.length * 1000) / 10 : 0,
             averageOverallMilliseconds: average(times.reduce((sum, value) => sum + value, 0), times.length)
         };
     });
 
     return {
-        runs: filteredRuns, totalRuns: filteredRuns.length, cleanRuns, errorRuns,
-        cleanPercentage: filteredRuns.length ? Math.round(cleanRuns / filteredRuns.length * 1000) / 10 : 0,
+        runs: filteredRuns, totalRuns: filteredRuns.length, dnfRuns: dnfRunCount,
+        completedRuns: timedRuns.length, cleanRuns, errorRuns,
+        cleanPercentage: timedRuns.length ? Math.round(cleanRuns / timedRuns.length * 1000) / 10 : 0,
         averageOverallMilliseconds: average(overallTotal, overallCount),
         averageResultMilliseconds: average(resultTotal, resultCount),
         fastestRun: ranked[0]?.run || null, fastestResultMilliseconds: ranked[0]?.time ?? null,

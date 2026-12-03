@@ -85,6 +85,7 @@ function average(values) {
 }
 
 function getRunResult(run) {
+    if (run?.dnf === true) return null;
     if (Number.isSafeInteger(run.resultMilliseconds) && run.resultMilliseconds >= 0) {
         return run.resultMilliseconds;
     }
@@ -109,7 +110,8 @@ function dateLabel(dateKey, includeWeekday = true) {
 
 function getDaySplitStats(runs) {
     const splitMap = new Map();
-    runs.forEach((run) => (Array.isArray(run.splits) ? run.splits : []).forEach((split) => {
+    runs.filter((run) => run.dnf !== true)
+        .forEach((run) => (Array.isArray(run.splits) ? run.splits : []).forEach((split) => {
         if (!split || typeof split.id !== "string") return;
         if (!splitMap.has(split.id)) {
             splitMap.set(split.id, { id: split.id, label: split.label || split.id, running: [], intervals: [] });
@@ -143,14 +145,17 @@ function getDaySplitStats(runs) {
 }
 
 function calculateRunSummary(runs) {
-    const overall = runs.map((run) => run.overallMilliseconds);
-    const results = runs.map(getRunResult);
-    const faultyRunCount = runs.filter(runHasErrors).length;
-    const errorFreeRunPercentage = runs.length
-        ? Math.round((runs.length - faultyRunCount) / runs.length * 1000) / 10
+    const timedRuns = runs.filter((run) => run.dnf !== true);
+    const overall = timedRuns.map((run) => run.overallMilliseconds);
+    const results = timedRuns.map(getRunResult);
+    const faultyRunCount = timedRuns.filter(runHasErrors).length;
+    const dnfRunCount = runs.filter((run) => run.dnf === true).length;
+    const errorFreeRunPercentage = timedRuns.length
+        ? Math.round((timedRuns.length - faultyRunCount) / timedRuns.length * 1000) / 10
         : null;
     return {
         runCount: runs.length,
+        dnfRunCount,
         faultyRunCount,
         errorFreeRunPercentage,
         averageOverallMilliseconds: average(overall),
@@ -213,7 +218,8 @@ export function calculateTrainingDaySummary(day) {
 
 function buildSplitComparison(runs) {
     const map = new Map();
-    runs.forEach((run) => (Array.isArray(run.splits) ? run.splits : []).forEach((split) => {
+    runs.filter((run) => run.dnf !== true)
+        .forEach((run) => (Array.isArray(run.splits) ? run.splits : []).forEach((split) => {
         if (!split || typeof split.id !== "string") return;
         if (!map.has(split.id)) {
             map.set(split.id, {
@@ -331,8 +337,8 @@ function createPageWriter() {
     function drawRun(run, index, comparisons) {
         ensureSpace(58);
         rect(LEFT, y, CONTENT_WIDTH, 24, COLORS.softBlue, COLORS.line);
-        text(LEFT + 11, y + 16, "LAUF " + String(index + 1).padStart(2, "0"), {
-            size: 8.5, bold: true
+        text(LEFT + 11, y + 16, "LAUF " + String(index + 1).padStart(2, "0") + (run.dnf === true ? " · DNF" : ""), {
+            size: 8.5, bold: true, color: run.dnf === true ? COLORS.red : COLORS.ink
         });
         const time = clockTime(run.createdAt);
         if (time) {
@@ -349,13 +355,15 @@ function createPageWriter() {
                 ? run.legacyPenaltyMilliseconds : 0;
         const result = getRunResult(run);
         text(LEFT + 7, y + 7, "GESAMTZEIT", { size: 6, bold: true, color: COLORS.muted });
-        text(LEFT + 7, y + 22, safeTime(run.overallMilliseconds), {
-            size: 10, bold: true, color: COLORS.ink
+        text(LEFT + 7, y + 22, run.dnf === true ? "DNF" : safeTime(run.overallMilliseconds), {
+            size: 10, bold: true, color: run.dnf === true ? COLORS.red : COLORS.ink
         });
         text(LEFT + 183, y + 7, "STRAFZEIT", { size: 6, bold: true, color: COLORS.muted });
         text(LEFT + 183, y + 22, safeTime(penalty), { size: 8.5, color: COLORS.ink });
         text(LEFT + 350, y + 7, "ENDZEIT INKL. STRAFE", { size: 6, bold: true, color: COLORS.muted });
-        text(LEFT + 350, y + 22, safeTime(result), { size: 9, bold: true, color: COLORS.ink });
+        text(LEFT + 350, y + 22, run.dnf === true ? "DNF" : safeTime(result), {
+            size: 9, bold: true, color: run.dnf === true ? COLORS.red : COLORS.ink
+        });
         y += 31;
 
         const splits = Array.isArray(run.splits) ? run.splits : [];
@@ -497,13 +505,14 @@ function createPageWriter() {
         sectionTitle("Tageszusammenfassung");
         const metrics = [
             ["LÄUFE GESAMT", String(stats.runCount)],
+            ["DNF-LÄUFE", String(stats.dnfRunCount)],
             ["FEHLERHAFTE LÄUFE", String(stats.faultyRunCount)],
             ["Ø GESAMTZEIT", safeTime(stats.averageOverallMilliseconds)],
             ["Ø ENDZEIT INKL. STRAFE", safeTime(stats.averageResultMilliseconds)],
             ["FEHLERFREIE LÄUFE", safePercentage(stats.errorFreeRunPercentage)]
         ];
         const gap = 6;
-        const width = (CONTENT_WIDTH - gap * 4) / 5;
+        const width = (CONTENT_WIDTH - gap * 5) / 6;
         metrics.forEach((metric, index) => {
             const x = LEFT + index * (width + gap);
             rect(x, y, width, 52, COLORS.soft, COLORS.line);
