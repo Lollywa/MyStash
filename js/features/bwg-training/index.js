@@ -19,6 +19,7 @@ import {
     parseSecondsToMilliseconds,
     rankTrainingRuns,
     getTrainingStatistics,
+    getTheoreticalBestTime,
     sortRunsForDate
 } from "./logic.js";
 import { createTrainingDayPdf } from "./pdf-export.js";
@@ -105,6 +106,7 @@ export function initBwgTraining() {
         statisticsTeamTags: get("bwgStatisticsTeamTags"),
         statisticsCards: get("bwgStatisticsCards"),
         statisticsSplits: get("bwgStatisticsSplits"),
+        statisticsTheoreticalBest: get("bwgStatisticsTheoreticalBest"),
         statisticsTrend: get("bwgStatisticsTrend"),
         statisticsFaults: get("bwgStatisticsFaults"),
         statisticsSuctionUsage: get("bwgStatisticsSuctionUsage"),
@@ -1357,6 +1359,46 @@ export function initBwgTraining() {
             wrapper.appendChild(table);
             elements.statisticsSplits.appendChild(wrapper);
         }
+
+        elements.statisticsTheoreticalBest.replaceChildren();
+        const theoreticalBest = getTheoreticalBestTime(stats.splitStats, state.settings.splitDefinitions);
+        const theoreticalSummary = document.createElement("div");
+        theoreticalSummary.className = "bwg-theoretical-best-summary";
+
+        const theoreticalSummaryCopy = document.createElement("div");
+        theoreticalSummaryCopy.className = "bwg-theoretical-best-summary-copy";
+        const theoreticalSummaryLabel = document.createElement("span");
+        theoreticalSummaryLabel.className = "bwg-theoretical-best-summary-label";
+        theoreticalSummaryLabel.textContent = "Theoretische Gesamtzeit";
+        const theoreticalSummaryDetail = document.createElement("small");
+        theoreticalSummaryDetail.className = "bwg-theoretical-best-summary-detail";
+        theoreticalSummaryDetail.textContent = theoreticalBest.totalMilliseconds === null
+            ? "Für jeden Abschnitt wird mindestens eine gemessene Zwischenzeit benötigt."
+            : "Summe der jeweils besten Abschnittszeiten im gewählten Filter.";
+        theoreticalSummaryCopy.append(theoreticalSummaryLabel, theoreticalSummaryDetail);
+
+        const theoreticalSummaryValue = document.createElement("strong");
+        theoreticalSummaryValue.className = "bwg-theoretical-best-summary-value";
+        theoreticalSummaryValue.textContent = theoreticalBest.totalMilliseconds === null
+            ? "n.V."
+            : formatMilliseconds(theoreticalBest.totalMilliseconds);
+        theoreticalSummary.append(theoreticalSummaryCopy, theoreticalSummaryValue);
+
+        const theoreticalList = document.createElement("div");
+        theoreticalList.className = "bwg-theoretical-best-list";
+        theoreticalBest.splits.forEach((split) => {
+            const row = document.createElement("div");
+            row.className = "bwg-theoretical-best-row";
+            const label = document.createElement("span");
+            label.textContent = split.label;
+            const value = document.createElement("strong");
+            value.textContent = split.bestIntervalMilliseconds === null
+                ? "n.V."
+                : formatMilliseconds(split.bestIntervalMilliseconds);
+            row.append(label, value);
+            theoreticalList.appendChild(row);
+        });
+        elements.statisticsTheoreticalBest.append(theoreticalSummary, theoreticalList);
 
         elements.statisticsTrend.replaceChildren();
         const maxTrendCount = Math.max(1, ...stats.trend.map((item) => item.count));

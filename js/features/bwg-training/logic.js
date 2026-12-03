@@ -555,6 +555,39 @@ export function rankTrainingRuns(runs, filters = {}, today = new Date()) {
             || a.run.id.localeCompare(b.run.id));
 }
 
+/**
+ * Combines the best measured section times for the currently configured splits.
+ * A complete theoretical time is returned only when every configured split has data.
+ */
+export function getTheoreticalBestTime(splitStats, splitDefinitions) {
+    const bestById = new Map(
+        (Array.isArray(splitStats) ? splitStats : [])
+            .filter((item) => item && typeof item.id === "string")
+            .map((item) => [item.id, item.bestIntervalMilliseconds])
+    );
+    const splits = (Array.isArray(splitDefinitions) ? splitDefinitions : [])
+        .filter((definition) => definition && typeof definition.id === "string")
+        .map((definition) => {
+            const candidate = bestById.get(definition.id);
+            return {
+                id: definition.id,
+                label: typeof definition.label === "string" && definition.label.trim()
+                    ? definition.label.trim() : definition.id,
+                bestIntervalMilliseconds: Number.isSafeInteger(candidate) && candidate >= 0
+                    ? candidate : null
+            };
+        });
+    const hasCompleteData = splits.length > 0
+        && splits.every((split) => Number.isSafeInteger(split.bestIntervalMilliseconds));
+
+    return {
+        splits,
+        totalMilliseconds: hasCompleteData
+            ? splits.reduce((total, split) => total + split.bestIntervalMilliseconds, 0)
+            : null
+    };
+}
+
 /** Builds filtered training statistics without mutating saved runs. */
 export function getTrainingStatistics(runs, filters = {}, today = new Date()) {
     const todayKey = typeof today === "string"
