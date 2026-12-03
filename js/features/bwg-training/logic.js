@@ -613,7 +613,7 @@ export function getTrainingStatistics(runs, filters = {}, today = new Date()) {
     const filteredRuns = (Array.isArray(runs) ? runs : []).filter((run) => {
         if (!run || typeof run.date !== "string" || run.date > todayKey || (startDate && run.date < startDate)) return false;
         const hasErrors = runHasErrors(run);
-        if (errorMode === "clean" && hasErrors) return false;
+        if (errorMode === "clean" && (hasErrors || run.dnf === true)) return false;
         if (errorMode === "errors" && !hasErrors) return false;
         const tags = Array.isArray(run.tags) ? run.tags : [];
         if (ratingIds.size && !tags.some((tag) => tag.groupId === "rating" && ratingIds.has(tag.optionId))) return false;
