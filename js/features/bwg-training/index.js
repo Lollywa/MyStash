@@ -82,6 +82,7 @@ export function initBwgTraining() {
         openExportBtn: get("bwgOpenExportBtn"),
         exportBackBtn: get("bwgExportBackBtn"),
         exportDateList: get("bwgExportDateList"),
+        exportFileNameInput: get("bwgExportFileNameInput"),
         exportSelectedCount: get("bwgExportSelectedCount"),
         exportRunCount: get("bwgExportRunCount"),
         exportSelectAllBtn: get("bwgExportSelectAllBtn"),
@@ -169,7 +170,6 @@ export function initBwgTraining() {
         },
         teamTagSettingsRows: get("bwgTeamTagSettingsRows"),
         addTeamTagBtn: get("bwgAddTeamTagBtn"),
-        teamPositionSettingsRows: get("bwgTeamPositionSettingsRows"),
         teamPresetSettingsRows: get("bwgTeamPresetSettingsRows"),
         addTagOptionBtns: {
             suction: get("bwgAddSuctionTagBtn"),
@@ -293,21 +293,10 @@ export function initBwgTraining() {
             teamTagByLabel.set(labelKey, normalizedTag);
             teamTagIdMap.set(tag.id, tag.id);
         });
-        const availableTeamTagIds = new Set(mergedTeamTags.map((tag) => tag.id));
-        const mapTagIds = (ids) => Array.from(new Set((ids || [])
-            .map((id) => teamTagIdMap.get(id) || id)))
-            .filter((id) => availableTeamTagIds.has(id));
-
-        const mergedTeamPositions = DEFAULT_TEAM_POSITIONS.map((position) => {
-            const remotePosition = remoteSettings?.teamPositions?.find((item) => item.id === position.id)
-                || primary.teamPositions?.find((item) => item.id === position.id);
-            const localPosition = localSettings.teamPositions?.find((item) => item.id === position.id);
-            const remoteTagIds = Array.isArray(remotePosition?.tagIds)
-                ? remotePosition.tagIds : (remotePosition?.options || []).map((tag) => tag.id);
-            const localTagIds = Array.isArray(localPosition?.tagIds)
-                ? localPosition.tagIds : (localPosition?.options || []).map((tag) => tag.id);
-            return { ...position, tagIds: mapTagIds([...remoteTagIds, ...localTagIds]) };
-        });
+        const mergedTeamPositions = DEFAULT_TEAM_POSITIONS.map((position) => ({
+            ...position,
+            tagIds: mergedTeamTags.map((tag) => tag.id)
+        }));
 
         const presetMap = new Map();
         (remoteSettings?.teamPresets || primary.teamPresets || []).forEach((preset) => {
@@ -506,6 +495,9 @@ export function initBwgTraining() {
     }
 
     function renderExportPane() {
+        if (!elements.exportFileNameInput.value.trim()) {
+            elements.exportFileNameInput.value = getDefaultExportFileName();
+        }
         const counts = getRunDateCount();
         const availableDates = Array.from(counts.keys()).sort((a, b) => b.localeCompare(a));
         const availableSet = new Set(availableDates);
@@ -564,11 +556,20 @@ export function initBwgTraining() {
             .filter((day) => day.runs.length > 0);
     }
 
-    function createExportFileName(days) {
-        const dates = days.map((day) => day.date).sort();
-        const start = dates[0].replaceAll("-", "");
-        const end = dates[dates.length - 1].replaceAll("-", "");
-        return "MyStash-Training-" + (start === end ? start : start + "-" + end) + ".pdf";
+    function getDefaultExportFileName() {
+        const [year, month, day] = localDateKey().split("-");
+        return "Training_" + day + "_" + month + "_" + year.slice(-2);
+    }
+
+    function createExportFileName() {
+        const enteredName = elements.exportFileNameInput.value.trim().replace(/\.pdf$/i, "");
+        const safeBase = enteredName
+            .replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_")
+            .replace(/\s+/g, "_")
+            .replace(/_+/g, "_")
+            .replace(/^[. ]+|[. ]+$/g, "")
+            .slice(0, 100);
+        return (safeBase || getDefaultExportFileName()) + ".pdf";
     }
 
     async function shareExportPdf() {
@@ -613,7 +614,8 @@ export function initBwgTraining() {
             if (!(blob instanceof Blob) || blob.size < 100 || blob.type !== "application/pdf") {
                 throw new Error("Die PDF-Datei konnte nicht korrekt erstellt werden.");
             }
-            const fileName = createExportFileName(days);
+            const fileName = createExportFileName();
+            elements.exportFileNameInput.value = fileName.replace(/.pdf$/i, "");
             const file = typeof File === "function"
                 ? new File([blob], fileName, { type: "application/pdf" }) : null;
             const url = URL.createObjectURL(blob);
@@ -698,7 +700,8 @@ export function initBwgTraining() {
     }
 
     function renderSelectedDay() {
-        const runs = sortRunsForDate(state.runs, state.selectedDate);
+        const chronologicalRuns = sortRunsForDate(state.runs, state.selectedDate);
+        const runs = chronologicalRuns.slice().reverse();
         elements.calendarCurrentDate.textContent = formatDate(state.selectedDate, { day: "numeric", month: "short", year: "numeric" });
         elements.selectedDayTitle.textContent = formatDate(state.selectedDate, { weekday: "long", day: "numeric", month: "long" });
         elements.selectedDayHint.textContent = `${runs.length} ${runs.length === 1 ? "Lauf" : "Läufe"} gespeichert`;
@@ -715,20 +718,41 @@ export function initBwgTraining() {
         }
 
         runs.forEach((run, index) => {
-            const card = document.createElement("article");
-            card.className = "bwg-run-card";
+            const runNumber = chronologicalRuns.length - index;
+            const card = document.createElement("details");
+            card.className = "bwg-run-card bwg-run-disclosure";
+
+            const summary = document.createElement("summary");
+            summary.className = "bwg-run-card-summary";
+            summary.setAttribute("aria-label", `Lauf ${runNumber} · ${formatMilliseconds(run.overallMilliseconds)} · Details öffnen`);
+
+            const title = document.createElement("strong");
+            title.className = "bwg-run-summary-title";
+            title.textContent = `Lauf ${runNumber}`;
+
+            const time = document.createElement("strong");
+            time.className = "bwg-run-summary-time";
+            time.textContent = formatMilliseconds(run.overallMilliseconds);
+
+            const penalty = document.createElement("span");
+            penalty.className = "bwg-run-summary-penalty";
+            const penaltyMilliseconds = Number.isSafeInteger(run.penaltyMilliseconds) && run.penaltyMilliseconds > 0
+                ? run.penaltyMilliseconds : 0;
+            penalty.textContent = `+${(penaltyMilliseconds / 1000).toFixed(2).replace(".", ",")} Sek.`;
+            summary.append(title, time, penalty);
+
+            const content = document.createElement("div");
+            content.className = "bwg-run-card-content";
 
             const header = document.createElement("div");
             header.className = "bwg-run-card-header";
-            const title = document.createElement("h4");
-            title.textContent = `Lauf ${index + 1}`;
             const actions = document.createElement("div");
             actions.className = "bwg-run-card-actions";
             actions.append(
                 makeButton("Bearbeiten", "bwg-small-action", () => openWizard(run)),
                 makeButton("Löschen", "bwg-small-action bwg-delete-action", () => deleteRun(run.id))
             );
-            header.append(title, actions);
+            header.appendChild(actions);
 
             const overall = document.createElement("div");
             overall.className = "bwg-run-overall";
@@ -740,7 +764,7 @@ export function initBwgTraining() {
             times.append(label, document.createElement("br"), value);
             const result = document.createElement("div");
             result.className = "bwg-run-result";
-            result.textContent = run.penaltyMilliseconds > 0
+            result.textContent = penaltyMilliseconds > 0
                 ? `Mit Strafe: ${formatMilliseconds(run.resultMilliseconds)}`
                 : "Keine Strafzeit";
             overall.append(times, result);
@@ -795,14 +819,15 @@ export function initBwgTraining() {
                 chip.textContent = `${run.faultPoints} alte Fehlerpunkte`;
                 extras.appendChild(chip);
             }
-            card.append(header, overall, splitList);
-            if (extras.childElementCount) card.appendChild(extras);
+            content.append(header, overall, splitList);
+            if (extras.childElementCount) content.appendChild(extras);
             if (run.notes) {
                 const notes = document.createElement("p");
                 notes.className = "bwg-run-notes";
                 notes.textContent = run.notes;
-                card.appendChild(notes);
+                content.appendChild(notes);
             }
+            card.append(summary, content);
             elements.runList.appendChild(card);
         });
     }
@@ -984,15 +1009,19 @@ export function initBwgTraining() {
         return true;
     }
 
-    function copyTeamTagsFromLastRun() {
-        if (!state.wizard) return false;
+    function getLastSavedRun(excludedRunId = null) {
         const previousRuns = state.runs
-            .filter((run) => run.id !== state.wizard.id)
+            .filter((run) => run.id !== excludedRunId)
             .slice()
             .sort((a, b) => a.date.localeCompare(b.date)
                 || (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0)
                 || a.id.localeCompare(b.id));
-        const previousRun = previousRuns[previousRuns.length - 1];
+        return previousRuns[previousRuns.length - 1] || null;
+    }
+
+    function copyTeamTagsFromLastRun() {
+        if (!state.wizard) return false;
+        const previousRun = getLastSavedRun(state.wizard.id);
         if (!previousRun) return false;
         const previousTags = new Map((previousRun.tags || [])
             .filter((tag) => tag.groupId === "team" && tag.positionId)
@@ -1286,7 +1315,6 @@ export function initBwgTraining() {
         appendStatisticsCard(elements.statisticsCards, "Fehlerfrei-Quote", stats.cleanPercentage.toFixed(1).replace(".", ",") + " %", "Anteil fehlerfreier Läufe");
         appendStatisticsCard(elements.statisticsCards, "Ø Laufzeit", formatMilliseconds(stats.averageOverallMilliseconds), "Gemessene Zeit ohne Strafsekunden");
         appendStatisticsCard(elements.statisticsCards, "Ø inkl. Strafe", formatMilliseconds(stats.averageResultMilliseconds), "Laufzeit plus Strafsekunden");
-        appendStatisticsCard(elements.statisticsCards, "Ø Strafzeit", formatMilliseconds(stats.averagePenaltyMilliseconds), "Durchschnitt pro erfasstem Lauf");
         appendStatisticsCard(elements.statisticsCards, "Schnellster Lauf", formatMilliseconds(stats.fastestResultMilliseconds), "Inklusive Strafsekunden");
 
         elements.statisticsSplits.replaceChildren();
@@ -1581,6 +1609,20 @@ export function initBwgTraining() {
                 selectedTagIds[selectionKey].push(tag.optionId);
             }
         });
+
+        if (!existingRun) {
+            const previousRun = getLastSavedRun();
+            ["suction", "rating"].forEach((groupId) => {
+                const availableIds = new Set(
+                    state.settings.tagGroups.find((group) => group.id === groupId)?.options.map((option) => option.id) || []
+                );
+                const inheritedIds = (previousRun?.tags || [])
+                    .filter((tag) => tag.groupId === groupId && availableIds.has(tag.optionId))
+                    .map((tag) => tag.optionId);
+                if (inheritedIds.length) selectedTagIds[groupId] = Array.from(new Set(inheritedIds));
+            });
+        }
+
         state.wizard = {
             id: existingRun?.id || null,
             existingRun,
@@ -1597,6 +1639,9 @@ export function initBwgTraining() {
             faultPoints: existingRun?.faultPoints || 0,
             notes: existingRun?.notes || ""
         };
+        if (!existingRun && (state.wizard.selectedTagIds.rating || []).length === 1) {
+            applyTeamPreset(state.wizard.selectedTagIds.rating[0], false);
+        }
         elements.runningTimeInput.value = "";
         elements.runNotesInput.value = state.wizard.notes;
         elements.overallInput.value = state.wizard.overallTime;
@@ -1740,6 +1785,11 @@ export function initBwgTraining() {
     }
 
     function ensureDraftTeamPresets(draft) {
+        const allTeamTagIds = draft.teamTags.map((tag) => tag.id);
+        draft.teamPositions = draft.teamPositions.map((position) => ({
+            ...position,
+            tagIds: [...allTeamTagIds]
+        }));
         const ratingOptions = draft.tagGroups.find((group) => group.id === "rating")?.options || [];
         const existing = new Map((draft.teamPresets || []).map((preset) => [preset.ratingOptionId, preset]));
         draft.teamPresets = ratingOptions.map((rating) => {
@@ -1865,37 +1915,11 @@ export function initBwgTraining() {
             input.addEventListener("input", () => { tag.label = input.value; });
             const remove = makeButton("×", "bwg-settings-icon bwg-settings-remove", () => {
                 draft.teamTags.splice(index, 1);
-                draft.teamPositions.forEach((position) => {
-                    position.tagIds = (position.tagIds || []).filter((id) => id !== tag.id);
-                });
                 renderSettings();
             });
             remove.setAttribute("aria-label", "Mannschafts-Tag entfernen");
             row.append(input, remove);
             elements.teamTagSettingsRows.appendChild(row);
-        });
-
-        elements.teamPositionSettingsRows.replaceChildren();
-        draft.teamPositions.forEach((position) => {
-            const section = document.createElement("section");
-            section.className = "bwg-team-position-settings";
-            const header = document.createElement("div");
-            header.className = "bwg-settings-title-row";
-            const heading = document.createElement("h4");
-            heading.textContent = position.label;
-            const dropdown = createMultiSelectDropdown({
-                options: draft.teamTags,
-                selectedIds: position.tagIds || [],
-                placeholder: "Tags zuweisen",
-                emptyLabel: "Zuerst Tags anlegen",
-                onChange: (selected) => {
-                    position.tagIds = selected;
-                    renderSettings();
-                }
-            });
-            header.append(heading);
-            section.append(header, dropdown);
-            elements.teamPositionSettingsRows.appendChild(section);
         });
 
         elements.teamPresetSettingsRows.replaceChildren();
@@ -2049,20 +2073,12 @@ export function initBwgTraining() {
             return;
         }
 
-        let teamPositions;
-        try {
-            const allowedTagIds = new Set(teamTags.map((tag) => tag.id));
-            teamPositions = draft.teamPositions.map((position) => {
-                const tagIds = Array.from(new Set(position.tagIds || []));
-                if (tagIds.some((id) => !allowedTagIds.has(id))) {
-                    throw new Error(position.label + ": Es wurde ein nicht vorhandener Tag zugewiesen.");
-                }
-                return { id: position.id, label: position.label, tagIds };
-            });
-        } catch (error) {
-            setFeedback(elements.settingsFeedback, error.message, true);
-            return;
-        }
+        const allTeamTagIds = teamTags.map((tag) => tag.id);
+        const teamPositions = draft.teamPositions.map((position) => ({
+            id: position.id,
+            label: position.label,
+            tagIds: [...allTeamTagIds]
+        }));
         if (teamPositions.length !== DEFAULT_TEAM_POSITIONS.length
             || teamPositions.some((position, index) => position.id !== DEFAULT_TEAM_POSITIONS[index].id)) {
             setFeedback(elements.settingsFeedback, "Die festen Mannschaftspositionen sind unvollständig.", true);
@@ -2134,6 +2150,10 @@ export function initBwgTraining() {
         renderExportPane();
     });
     elements.exportCreateBtn.addEventListener("click", generateExportPdf);
+    elements.exportFileNameInput.addEventListener("input", () => {
+        clearExportArtifact();
+        setFeedback(elements.exportFeedback, "");
+    });
     elements.exportShareBtn.addEventListener("click", shareExportPdf);
     elements.statisticsBackBtn.addEventListener("click", () => showPane("calendar"));
     elements.leaderboardBackBtn.addEventListener("click", () => showPane("calendar"));

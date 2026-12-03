@@ -101,11 +101,6 @@ function normalizeTagGroups(value) {
 }
 
 function normalizeTeamSettings(sharedTagsValue, positionsValue, legacyTeamOptions = [], savedRuns = []) {
-    const savedPositions = new Map(
-        (Array.isArray(positionsValue) ? positionsValue : [])
-            .filter((position) => position && typeof position.id === "string")
-            .map((position) => [position.id, position])
-    );
     const hasSharedCatalog = Array.isArray(sharedTagsValue);
     const teamTags = [];
     const tagsByLabel = new Map();
@@ -144,8 +139,7 @@ function normalizeTeamSettings(sharedTagsValue, positionsValue, legacyTeamOption
         .flatMap((position) => Array.isArray(position?.options) ? position.options : []);
     [...legacyPositionOptions, ...(Array.isArray(legacyTeamOptions) ? legacyTeamOptions : [])].forEach(addTag);
 
-    // In the old format, saved runs may reference tags that were already removed from
-    // the settings list. Keep those tags available so editing an old run remains lossless.
+    // Keep legacy tags referenced by saved runs available for lossless editing.
     if (!hasSharedCatalog) {
         (Array.isArray(savedRuns) ? savedRuns : []).forEach((run) => {
             (Array.isArray(run?.tags) ? run.tags : [])
@@ -154,40 +148,11 @@ function normalizeTeamSettings(sharedTagsValue, positionsValue, legacyTeamOption
         });
     }
 
-    const legacyIds = (Array.isArray(legacyTeamOptions) ? legacyTeamOptions : [])
-        .map((option) => idMap.get(option?.id))
-        .filter(Boolean);
-
-    const teamPositions = DEFAULT_TEAM_POSITIONS.map((defaultPosition) => {
-        const saved = savedPositions.get(defaultPosition.id);
-        let tagIds = [];
-
-        if (Array.isArray(saved?.tagIds)) {
-            tagIds = saved.tagIds.map((id) => idMap.get(id) || id);
-        } else if (Array.isArray(saved?.options)) {
-            tagIds = saved.options.map((option) => idMap.get(option?.id) || addTag(option)).filter(Boolean);
-        } else {
-            // Previous generic "Mannschaft" tags were available to every fixed position.
-            tagIds = legacyIds;
-        }
-
-        if (!hasSharedCatalog) {
-            (Array.isArray(savedRuns) ? savedRuns : []).forEach((run) => {
-                (Array.isArray(run?.tags) ? run.tags : [])
-                    .filter((tag) => tag && tag.groupId === "team" && tag.positionId === defaultPosition.id)
-                    .forEach((tag) => {
-                        const id = idMap.get(tag.optionId) || addTag(tag);
-                        if (id) tagIds.push(id);
-                    });
-            });
-        }
-
-        const allowed = new Set(teamTags.map((tag) => tag.id));
-        return {
-            ...defaultPosition,
-            tagIds: Array.from(new Set(tagIds)).filter((id) => allowed.has(id))
-        };
-    });
+    const allTeamTagIds = teamTags.map((tag) => tag.id);
+    const teamPositions = DEFAULT_TEAM_POSITIONS.map((defaultPosition) => ({
+        ...defaultPosition,
+        tagIds: [...allTeamTagIds]
+    }));
 
     return { teamTags, teamPositions, idMap };
 }
@@ -622,7 +587,7 @@ export function getTrainingStatistics(runs, filters = {}, today = new Date()) {
             ? run.overallMilliseconds + (Number.isSafeInteger(run.penaltyMilliseconds) && run.penaltyMilliseconds > 0 ? run.penaltyMilliseconds : 0)
             : null;
     const average = (sum, count) => count ? Math.round(sum / count) : null;
-    let overallTotal = 0, overallCount = 0, resultTotal = 0, resultCount = 0, penaltyTotal = 0;
+    let overallTotal = 0, overallCount = 0, resultTotal = 0, resultCount = 0;
     let cleanRuns = 0, errorRuns = 0;
     const splitMap = new Map(), faultMap = new Map();
     const tagMaps = { rating: new Map(), suction: new Map(), team: new Map() };
@@ -631,12 +596,8 @@ export function getTrainingStatistics(runs, filters = {}, today = new Date()) {
         const overall = Number.isSafeInteger(run.overallMilliseconds) && run.overallMilliseconds >= 0
             ? run.overallMilliseconds : null;
         const result = resultTime(run);
-        const penalty = Number.isSafeInteger(run.penaltyMilliseconds) && run.penaltyMilliseconds > 0
-            ? run.penaltyMilliseconds : Number.isSafeInteger(run.legacyPenaltyMilliseconds) && run.legacyPenaltyMilliseconds > 0
-                ? run.legacyPenaltyMilliseconds : 0;
         if (overall !== null) { overallTotal += overall; overallCount += 1; }
         if (result !== null) { resultTotal += result; resultCount += 1; }
-        penaltyTotal += penalty;
         if (runHasErrors(run)) errorRuns += 1; else cleanRuns += 1;
 
         (Array.isArray(run.splits) ? run.splits : []).forEach((split) => {
@@ -755,7 +716,6 @@ export function getTrainingStatistics(runs, filters = {}, today = new Date()) {
         cleanPercentage: filteredRuns.length ? Math.round(cleanRuns / filteredRuns.length * 1000) / 10 : 0,
         averageOverallMilliseconds: average(overallTotal, overallCount),
         averageResultMilliseconds: average(resultTotal, resultCount),
-        averagePenaltyMilliseconds: average(penaltyTotal, filteredRuns.length),
         fastestRun: ranked[0]?.run || null, fastestResultMilliseconds: ranked[0]?.time ?? null,
         slowestRun: ranked[ranked.length - 1]?.run || null, slowestResultMilliseconds: ranked[ranked.length - 1]?.time ?? null,
         splitStats, faultStats, tagStats, trend,

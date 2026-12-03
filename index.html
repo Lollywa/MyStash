@@ -702,7 +702,7 @@
                     </div>
                     <span class="bwg-export-count-pill"><span id="bwgExportSelectedCount">0</span> ausgewählt</span>
                 </div>
-                <p class="bwg-export-description">Wähle einen oder mehrere Trainingstage aus. Die PDF enthält alle Läufe, eingegebenen und berechneten Zwischenzeiten, Fehler, Tags, Notizen sowie die Tagesdurchschnitte.</p>
+                <p class="bwg-export-description">Wähle einen oder mehrere Trainingstage aus. Die PDF enthält alle Läufe, eingegebenen und berechneten Zwischenzeiten, Fehler, Tags, Notizen sowie die Tageszusammenfassungen.</p>
                 <div class="bwg-export-selection-heading">
                     <div>
                         <h4>Trainingstage auswählen</h4>
@@ -715,6 +715,11 @@
                 </div>
                 <div id="bwgExportDateList" class="bwg-export-date-list"></div>
                 <div id="bwgExportEmptyState" class="bwg-empty-runs hidden">Es wurden noch keine Trainingstage mit gespeicherten Läufen gefunden.</div>
+                <div class="bwg-export-filename-field">
+                    <label for="bwgExportFileNameInput">PDF-Dateiname</label>
+                    <input id="bwgExportFileNameInput" class="bwg-settings-input" type="text" maxlength="100" autocomplete="off" placeholder="Training_03_12_26" />
+                    <small>Die Dateiendung .pdf wird automatisch ergänzt.</small>
+                </div>
                 <div class="bwg-export-create-row">
                     <div>
                         <strong>PDF-Bericht erstellen</strong>
@@ -783,35 +788,28 @@
                 <div class="bwg-settings-section">
                     <div class="bwg-settings-title-row">
                         <div><p class="bwg-step-label">03 · TAGS</p><h4>Verwendete Sauger</h4></div>
-                        <button id="bwgAddSuctionTagBtn" class="btn btn-secondary btn-compact" type="button">＋ Tag hinzufügen</button>
+                        <button id="bwgAddSuctionTagBtn" class="btn btn-secondary btn-compact" type="button">+ Tag</button>
                     </div>
                     <div id="bwgSuctionTagRows" class="bwg-settings-rows"></div>
                 </div>
                 <div class="bwg-settings-section">
                     <div class="bwg-settings-title-row">
                         <div><p class="bwg-step-label">04 · TAGS</p><h4>Wertung</h4></div>
-                        <button id="bwgAddRatingTagBtn" class="btn btn-secondary btn-compact" type="button">＋ Tag hinzufügen</button>
+                        <button id="bwgAddRatingTagBtn" class="btn btn-secondary btn-compact" type="button">+ Tag</button>
                     </div>
                     <div id="bwgRatingTagRows" class="bwg-settings-rows"></div>
                 </div>
                 <div class="bwg-settings-section">
                     <div class="bwg-settings-title-row">
                         <div><p class="bwg-step-label">05 · MANNSCHAFT</p><h4>Gemeinsame Mannschafts-Tags</h4></div>
-                        <button id="bwgAddTeamTagBtn" class="btn btn-secondary btn-compact" type="button">＋ Tag hinzufügen</button>
+                        <button id="bwgAddTeamTagBtn" class="btn btn-secondary btn-compact" type="button">+ Tag</button>
                     </div>
-                    <p class="bwg-field-hint">Lege jeden Mannschafts-Tag nur einmal an. Anschließend kannst du ihn beliebig vielen Positionen zuweisen.</p>
+                    <p class="bwg-field-hint">Alle hier angelegten Mannschafts-Tags stehen automatisch an jeder Position zur Auswahl.</p>
                     <div id="bwgTeamTagSettingsRows" class="bwg-settings-rows"></div>
                 </div>
                 <div class="bwg-settings-section">
                     <div class="bwg-settings-title-row">
-                        <div><p class="bwg-step-label">06 · MANNSCHAFT</p><h4>Tags den Positionen zuweisen</h4></div>
-                    </div>
-                    <p class="bwg-field-hint">Wähle für jede feste Position die passenden Tags aus. Eine Zuweisung kann bei mehreren Positionen verwendet werden.</p>
-                    <div id="bwgTeamPositionSettingsRows" class="bwg-team-position-settings-list"></div>
-                </div>
-                <div class="bwg-settings-section">
-                    <div class="bwg-settings-title-row">
-                        <div><p class="bwg-step-label">07 · WERTUNGS-PRESETS</p><h4>Automatische Mannschafts-Vorlagen</h4></div>
+                        <div><p class="bwg-step-label">06 · WERTUNGS-PRESETS</p><h4>Automatische Mannschafts-Vorlagen</h4></div>
                     </div>
                     <p class="bwg-field-hint">Lege für jede Wertung fest, welcher Mannschafts-Tag standardmäßig zu den Positionen gehört. Wird diese Wertung beim Speichern eines Laufs ausgewählt, kann die passende Vorlage automatisch übernommen werden.</p>
                     <div id="bwgTeamPresetSettingsRows" class="bwg-team-preset-settings-list"></div>

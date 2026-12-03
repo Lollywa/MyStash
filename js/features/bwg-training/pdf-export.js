@@ -75,6 +75,10 @@ function safeTime(value) {
     return Number.isSafeInteger(value) && value >= 0 ? formatMilliseconds(value) : "—";
 }
 
+function safePercentage(value) {
+    return Number.isFinite(value) ? value.toFixed(1).replace(".", ",") + " %" : "—";
+}
+
 function average(values) {
     const valid = values.filter((value) => Number.isSafeInteger(value) && value >= 0);
     return valid.length ? Math.round(valid.reduce((sum, value) => sum + value, 0) / valid.length) : null;
@@ -141,17 +145,16 @@ function getDaySplitStats(runs) {
 function calculateRunSummary(runs) {
     const overall = runs.map((run) => run.overallMilliseconds);
     const results = runs.map(getRunResult);
-    const penalties = runs.map((run) => Number.isSafeInteger(run.penaltyMilliseconds) && run.penaltyMilliseconds > 0
-        ? run.penaltyMilliseconds
-        : Number.isSafeInteger(run.legacyPenaltyMilliseconds) && run.legacyPenaltyMilliseconds > 0
-            ? run.legacyPenaltyMilliseconds : 0);
+    const faultyRunCount = runs.filter(runHasErrors).length;
+    const errorFreeRunPercentage = runs.length
+        ? Math.round((runs.length - faultyRunCount) / runs.length * 1000) / 10
+        : null;
     return {
         runCount: runs.length,
-        faultyRunCount: runs.filter(runHasErrors).length,
+        faultyRunCount,
+        errorFreeRunPercentage,
         averageOverallMilliseconds: average(overall),
-        averageResultMilliseconds: average(results),
-        averagePenaltyMilliseconds: runs.length
-            ? Math.round(penalties.reduce((sum, value) => sum + value, 0) / runs.length) : null
+        averageResultMilliseconds: average(results)
     };
 }
 
@@ -463,7 +466,7 @@ function createPageWriter() {
         text(LEFT + 235, y + 14, "FEHLER", { size: 5.0, bold: true, color: COLORS.muted });
         text(LEFT + 290, y + 14, "Ø GESAMT", { size: 5.0, bold: true, color: COLORS.muted });
         text(LEFT + 370, y + 14, "Ø ENDZEIT", { size: 5.0, bold: true, color: COLORS.muted });
-        text(LEFT + 465, y + 14, "Ø STRAFE", { size: 5.0, bold: true, color: COLORS.muted });
+        text(LEFT + 465, y + 14, "FEHLERFREI %", { size: 4.7, bold: true, color: COLORS.muted });
         y += 22;
 
         group.items.forEach((item) => {
@@ -481,7 +484,7 @@ function createPageWriter() {
             });
             text(LEFT + 290, y + 12, safeTime(item.averageOverallMilliseconds), { size: 5.7 });
             text(LEFT + 370, y + 12, safeTime(item.averageResultMilliseconds), { size: 5.7 });
-            text(LEFT + 465, y + 12, safeTime(item.averagePenaltyMilliseconds), { size: 5.7 });
+            text(LEFT + 465, y + 12, safePercentage(item.errorFreeRunPercentage), { size: 5.7 });
             line(LEFT + 6, y + rowHeight - 1, RIGHT - 6, y + rowHeight - 1, COLORS.line, 0.35);
             y += rowHeight;
         });
@@ -497,7 +500,7 @@ function createPageWriter() {
             ["FEHLERHAFTE LÄUFE", String(stats.faultyRunCount)],
             ["Ø GESAMTZEIT", safeTime(stats.averageOverallMilliseconds)],
             ["Ø ENDZEIT INKL. STRAFE", safeTime(stats.averageResultMilliseconds)],
-            ["Ø STRAFZEIT", safeTime(stats.averagePenaltyMilliseconds)]
+            ["FEHLERFREIE LÄUFE", safePercentage(stats.errorFreeRunPercentage)]
         ];
         const gap = 6;
         const width = (CONTENT_WIDTH - gap * 4) / 5;
