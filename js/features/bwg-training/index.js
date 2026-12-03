@@ -735,9 +735,10 @@ export function initBwgTraining() {
             time.textContent = formatMilliseconds(run.overallMilliseconds);
 
             const penalty = document.createElement("span");
-            penalty.className = "bwg-run-summary-penalty";
             const penaltyMilliseconds = Number.isSafeInteger(run.penaltyMilliseconds) && run.penaltyMilliseconds > 0
                 ? run.penaltyMilliseconds : 0;
+            penalty.className = "bwg-run-summary-penalty"
+                + (penaltyMilliseconds > 0 ? " bwg-run-summary-penalty-active" : "");
             penalty.textContent = `+${(penaltyMilliseconds / 1000).toFixed(2).replace(".", ",")} Sek.`;
             summary.append(title, time, penalty);
 
