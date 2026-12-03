@@ -4,8 +4,11 @@ import { FEATURE_SETTINGS_STORAGE_KEY, getFeatureSettings } from "./developer-to
 const FEATURE_NAV = [
     { key: "ttt", buttonId: "openTttBtn", viewId: "tttView" },
     { key: "skyjo", buttonId: "openSkyjoBtn", viewId: "skyjoView" },
-    { key: "stopwatch", buttonId: "openStopwatchBtn", viewId: "stopwatchView" },
-    { key: "bwg-training", buttonId: "openBwgTrainingBtn", viewId: "bwgTrainingView" }
+    { key: "stopwatch", buttonId: "openStopwatchBtn", viewId: "stopwatchView" }
+];
+
+const EXTERNAL_FEATURES = [
+    { key: "fwsplit", buttonId: "openFwSplitBtn" }
 ];
 
 function persistActiveView(view) {
@@ -54,9 +57,13 @@ export function initNavigation() {
 
     function refreshFeatureVisibility() {
         const settings = getFeatureSettings();
-        const availableCount = FEATURE_NAV.filter(({ key }) => settings[key]).length;
+        const availableCount = [...FEATURE_NAV, ...EXTERNAL_FEATURES].filter(({ key }) => settings[key]).length;
 
         FEATURE_NAV.forEach(({ key, button }) => {
+            if (button) button.classList.toggle("hidden", !settings[key]);
+        });
+        EXTERNAL_FEATURES.forEach(({ key, buttonId }) => {
+            const button = document.getElementById(buttonId);
             if (button) button.classList.toggle("hidden", !settings[key]);
         });
         if (featureCount) {
@@ -72,6 +79,7 @@ export function initNavigation() {
         addButtonHaptics(button);
         button?.addEventListener("click", () => showFeature(key));
     });
+    EXTERNAL_FEATURES.forEach(({ buttonId }) => addButtonHaptics(document.getElementById(buttonId)));
     addButtonHaptics(backBtn);
     backBtn.addEventListener("click", showLobby);
 

@@ -2,7 +2,6 @@ import { initNavigation } from "./core/navigation.js";
 import { initTicTacToe } from "./features/tic-tac-toe/index.js";
 import { initSkyjo } from "./features/skyjo/index.js";
 import { initStopwatch } from "./features/stopwatch/index.js";
-import { initBwgTraining } from "./features/bwg-training/index.js";
 import { loadTheme } from "./core/theme.js";
 import { initDeveloperTools } from "./core/developer-tools.js";
 
@@ -11,7 +10,6 @@ const themeReady = loadTheme();
 initTicTacToe();
 initSkyjo();
 initStopwatch();
-initBwgTraining();
 initNavigation();
 initDeveloperTools(themeReady);
 

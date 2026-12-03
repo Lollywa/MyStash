@@ -8,7 +8,7 @@ const FEATURES = [
     { key: "ttt", title: "Feature 01 · Tic-Tac-Toe" },
     { key: "skyjo", title: "Feature 02 · Skyjo Punkte-Zähler" },
     { key: "stopwatch", title: "Feature 03 · Stoppuhr" },
-    { key: "bwg-training", title: "Feature 04 · Bewerbsgruppen Training" }
+    { key: "fwsplit", title: "Feature 04 · FwSplit" }
 ];
 
 const COLOR_FIELDS = [
